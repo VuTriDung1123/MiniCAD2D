@@ -8,9 +8,11 @@
 
 #include <QGraphicsScene>
 #include <QKeyEvent>
+#include <QLineF>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QScrollBar>
+#include <QVector>
 #include <QWheelEvent>
 #include <algorithm>
 #include <cmath>
@@ -44,15 +46,19 @@ double computeAdaptiveGridStep(double zoomFactor)
 
 CadCanvasView::CadCanvasView(QWidget* parent)
     : QGraphicsView(parent)
+    , m_palette(ThemeManager::canvasPalette(AppTheme::Dark))
 {
     m_scene = new QGraphicsScene(this);
     m_scene->setItemIndexMethod(QGraphicsScene::BspTreeIndex);
+    m_scene->setBspTreeDepth(10);
     m_scene->setSceneRect(-50000.0, -50000.0, 100000.0, 100000.0);
     setScene(m_scene);
 
     setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     setRenderHint(QPainter::Antialiasing, true);
+    setOptimizationFlag(QGraphicsView::DontSavePainterState, true);
+    setOptimizationFlag(QGraphicsView::DontAdjustForAntialiasing, true);
     setViewportUpdateMode(QGraphicsView::FullViewportUpdate);
     setTransformationAnchor(QGraphicsView::AnchorUnderMouse);
     setResizeAnchor(QGraphicsView::AnchorViewCenter);
@@ -60,6 +66,7 @@ CadCanvasView::CadCanvasView(QWidget* parent)
     setFocusPolicy(Qt::StrongFocus);
     setDragMode(QGraphicsView::NoDrag);
 
+    m_activeStyle.color = m_palette.defaultStroke;
     setState(std::make_unique<SelectState>());
     centerOn(0.0, 0.0);
 }
@@ -728,9 +735,20 @@ void CadCanvasView::notifyDocumentModified()
     emit documentModified();
 }
 
+void CadCanvasView::setCanvasPalette(const CanvasPalette& palette)
+{
+    // If active stroke was still the old default stroke, adapt it to remain legible on new theme
+    if (m_activeStyle.color == m_palette.defaultStroke)
+    {
+        m_activeStyle.color = palette.defaultStroke;
+    }
+    m_palette = palette;
+    invalidateOverlay();
+}
+
 void CadCanvasView::drawBackground(QPainter* painter, const QRectF& rect)
 {
-    painter->fillRect(rect, QColor("#1E2832"));
+    painter->fillRect(rect, m_palette.background);
 
     const double zoom = std::max(currentZoom(), 1e-6);
     const double minorStep = computeAdaptiveGridStep(zoom);
@@ -748,40 +766,47 @@ void CadCanvasView::drawBackground(QPainter* painter, const QRectF& rect)
     const double top = std::floor(rect.top() / minorStep) * minorStep;
     const double bottom = std::ceil(rect.bottom() / minorStep) * minorStep;
 
-    QPen minorPen(QColor("#253240"));
-    minorPen.setWidthF(1.0);
-    minorPen.setCosmetic(true);
-
-    QPen majorPen(QColor("#314254"));
-    majorPen.setWidthF(1.0);
-    majorPen.setCosmetic(true);
-
-    painter->setPen(minorPen);
+    // Batch grid segments for 60 FPS rasterization performance
+    QVector<QLineF> minorLines;
+    minorLines.reserve(static_cast<int>(widthLines + heightLines) + 8);
     for (double x = left; x <= right; x += minorStep)
     {
-        painter->drawLine(QPointF(x, rect.top()), QPointF(x, rect.bottom()));
+        minorLines.append(QLineF(x, rect.top(), x, rect.bottom()));
     }
     for (double y = top; y <= bottom; y += minorStep)
     {
-        painter->drawLine(QPointF(rect.left(), y), QPointF(rect.right(), y));
+        minorLines.append(QLineF(rect.left(), y, rect.right(), y));
     }
+
+    QPen minorPen(m_palette.minorGrid);
+    minorPen.setWidthF(1.0);
+    minorPen.setCosmetic(true);
+    painter->setPen(minorPen);
+    painter->drawLines(minorLines);
 
     const double majorLeft = std::floor(rect.left() / majorStep) * majorStep;
     const double majorTop = std::floor(rect.top() / majorStep) * majorStep;
 
-    painter->setPen(majorPen);
+    QVector<QLineF> majorLines;
+    majorLines.reserve(static_cast<int>((widthLines + heightLines) / 5.0) + 8);
     for (double x = majorLeft; x <= right; x += majorStep)
     {
-        painter->drawLine(QPointF(x, rect.top()), QPointF(x, rect.bottom()));
+        majorLines.append(QLineF(x, rect.top(), x, rect.bottom()));
     }
     for (double y = majorTop; y <= bottom; y += majorStep)
     {
-        painter->drawLine(QPointF(rect.left(), y), QPointF(rect.right(), y));
+        majorLines.append(QLineF(rect.left(), y, rect.right(), y));
     }
+
+    QPen majorPen(m_palette.majorGrid);
+    majorPen.setWidthF(1.0);
+    majorPen.setCosmetic(true);
+    painter->setPen(majorPen);
+    painter->drawLines(majorLines);
 
     if (rect.top() <= 0.0 && rect.bottom() >= 0.0)
     {
-        QPen xAxisPen(QColor("#9E4B4B"));
+        QPen xAxisPen(m_palette.xAxis);
         xAxisPen.setWidthF(1.5);
         xAxisPen.setCosmetic(true);
         painter->setPen(xAxisPen);
@@ -789,7 +814,7 @@ void CadCanvasView::drawBackground(QPainter* painter, const QRectF& rect)
     }
     if (rect.left() <= 0.0 && rect.right() >= 0.0)
     {
-        QPen yAxisPen(QColor("#4B9E68"));
+        QPen yAxisPen(m_palette.yAxis);
         yAxisPen.setWidthF(1.5);
         yAxisPen.setCosmetic(true);
         painter->setPen(yAxisPen);

@@ -62,7 +62,7 @@ Workspace::Workspace(IO::ProjectManager* projectManager, QWidget* parent)
     });
 
     setupUI();
-    setupDarkTheme();
+    applyTheme(AppTheme::Dark);
     syncInspectorPanels();
     updateHistoryActions();
     setToolMode(ToolMode::Select);
@@ -850,6 +850,9 @@ void Workspace::setupUI()
     toggleInspectorAction->setText("Inspector");
     m_topToolBar->addAction(toggleInspectorAction);
 
+    m_themeAction = m_topToolBar->addAction("Theme: Dark");
+    connect(m_themeAction, &QAction::triggered, this, &Workspace::requestToggleTheme);
+
     // 5. STATUS BAR
     m_toolStatusLabel = new QLabel("Tool: Select", this);
     m_coordStatusLabel = new QLabel("X: 0.00  Y: 0.00", this);
@@ -860,34 +863,16 @@ void Workspace::setupUI()
     statusBar()->addPermanentWidget(m_zoomStatusLabel);
 }
 
-void Workspace::setupDarkTheme()
+void Workspace::applyTheme(AppTheme theme)
 {
-    const QString style = R"(
-        QMainWindow { background-color: #222C37; }
-        QGraphicsView { background-color: #1E2832; border: none; }
-        QDockWidget { color: #FFFFFF; font-weight: bold; }
-        QDockWidget::title { background: #2D3A48; padding: 5px; }
-        QToolBar { background-color: #2D3A48; border-bottom: 1px solid #1E2832; spacing: 5px; padding: 4px; }
-        QToolBar QToolButton { color: #D3D8DE; padding: 5px 8px; border-radius: 4px; }
-        QToolBar QToolButton:hover { background-color: #3B4B5C; }
-        QToolBar QToolButton:pressed { background-color: #4A5D72; color: #FFFFFF; }
-        QToolBar QToolButton:checked { background-color: #3B7DDD; color: #FFFFFF; }
-        QToolBar QToolButton:disabled { color: #677482; }
-        QPlainTextEdit { background-color: #192028; color: #A9B7C6; border: 1px solid #3B4B5C; font-family: Consolas; font-size: 12px; }
-        QLineEdit { background-color: #1E2832; color: #FFFFFF; border: 1px solid #3B4B5C; padding: 6px 8px; font-family: Consolas; }
-        QTabWidget::pane { border: 1px solid #3B4B5C; background: #2D3A48; }
-        QTabBar::tab { background: #222C37; color: #8C99A6; padding: 8px 12px; }
-        QTabBar::tab:selected { background: #2D3A48; color: #FFFFFF; }
-        QGroupBox { color: #D3D8DE; border: 1px solid #3B4B5C; border-radius: 4px; margin-top: 8px; padding-top: 6px; }
-        QGroupBox::title { subcontrol-origin: margin; left: 8px; padding: 0 4px; }
-        QPushButton { background-color: #3B4B5C; color: #FFFFFF; border: 1px solid #5C6A79; padding: 5px 8px; border-radius: 3px; }
-        QPushButton:hover { background-color: #4A5D72; }
-        QPushButton:disabled { background-color: #26313D; color: #6E7B88; border-color: #354352; }
-        QDoubleSpinBox, QComboBox { background-color: #1E2832; color: #FFFFFF; border: 1px solid #3B4B5C; padding: 3px 6px; border-radius: 3px; }
-        QTableWidget { background-color: #1E2832; color: #FFFFFF; border: 1px solid #3B4B5C; selection-background-color: #3B7DDD; }
-        QHeaderView::section { background-color: #222C37; color: #D3D8DE; padding: 4px; border: none; }
-        QLabel { color: #D3D8DE; padding: 2px 4px; }
-        QStatusBar { background-color: #192028; color: #D3D8DE; border-top: 1px solid #2D3A48; }
-    )";
-    setStyleSheet(style);
+    setStyleSheet(ThemeManager::workspaceStyleSheet(theme));
+    if (m_canvasView != nullptr)
+    {
+        m_canvasView->setCanvasPalette(ThemeManager::canvasPalette(theme));
+    }
+    if (m_themeAction != nullptr)
+    {
+        m_themeAction->setText("Theme: " + ThemeManager::themeName(theme));
+    }
+    syncInspectorPanels();
 }

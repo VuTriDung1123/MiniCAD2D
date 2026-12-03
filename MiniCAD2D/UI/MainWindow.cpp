@@ -23,8 +23,10 @@ MainWindow::MainWindow(QWidget* parent)
 
     connect(m_dashboard, &Dashboard::requestNewDrawing, this, &MainWindow::goToWorkspace);
     connect(m_dashboard, &Dashboard::requestOpenDrawing, this, &MainWindow::openDrawingInWorkspace);
+    connect(m_dashboard, &Dashboard::requestToggleTheme, this, &MainWindow::toggleTheme);
     connect(m_workspace, &Workspace::requestBackToDashboard, this, &MainWindow::goToDashboard);
     connect(m_workspace, &Workspace::documentTitleChanged, this, &QWidget::setWindowTitle);
+    connect(m_workspace, &Workspace::requestToggleTheme, this, &MainWindow::toggleTheme);
 
     m_stackedWidget->setCurrentIndex(0);
 }
@@ -62,4 +64,11 @@ void MainWindow::goToDashboard()
     m_dashboard->refreshFileList();
     setWindowTitle("Mini CAD 2D");
     m_stackedWidget->setCurrentIndex(0);
+}
+
+void MainWindow::toggleTheme()
+{
+    m_currentTheme = (m_currentTheme == AppTheme::Dark) ? AppTheme::Sakura : AppTheme::Dark;
+    m_dashboard->applyTheme(m_currentTheme);
+    m_workspace->applyTheme(m_currentTheme);
 }

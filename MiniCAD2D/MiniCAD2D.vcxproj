@@ -116,6 +116,7 @@
     <ClCompile Include="UI\Dashboard.cpp" />
     <ClCompile Include="UI\MainWindow.cpp" />
     <ClCompile Include="UI\Workspace.cpp" />
+    <ClCompile Include="UI\ThemeManager.cpp" />
     <ClCompile Include="UI\PropertiesPanel.cpp" />
     <ClCompile Include="UI\LayersPanel.cpp" />
     <ClCompile Include="UI\ShapeGraphicsItem.cpp" />
@@ -146,6 +147,7 @@
     <ClInclude Include="IO\JsonSerializer.h" />
     <ClInclude Include="IO\ProjectManager.h" />
     <ClInclude Include="UI\ShapeGraphicsItem.h" />
+    <ClInclude Include="UI\ThemeManager.h" />
     <ClInclude Include="UI\States\ICanvasState.h" />
     <ClInclude Include="UI\States\SelectState.h" />
     <ClInclude Include="UI\States\TransformState.h" />

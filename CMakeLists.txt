@@ -59,6 +59,8 @@ set(UI_SOURCES
     MiniCAD2D/UI/Dashboard.cpp
     MiniCAD2D/UI/Workspace.h
     MiniCAD2D/UI/Workspace.cpp
+    MiniCAD2D/UI/ThemeManager.h
+    MiniCAD2D/UI/ThemeManager.cpp
     MiniCAD2D/UI/PropertiesPanel.h
     MiniCAD2D/UI/PropertiesPanel.cpp
     MiniCAD2D/UI/LayersPanel.h

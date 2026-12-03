@@ -4,6 +4,7 @@
 #include "Core/Document.h"
 #include "IO/ProjectManager.h"
 #include "UI/States/ICanvasState.h"
+#include "UI/ThemeManager.h"
 
 #include <QHash>
 #include <QMainWindow>
@@ -35,6 +36,7 @@ public:
     bool saveDrawing(bool saveAs = false);
     bool confirmDiscardIfDirty();
     void prepareForHide();
+    void applyTheme(AppTheme theme);
 
     Core::Document* document() const { return m_document.get(); }
     CadCanvasView* canvasView() const { return m_canvasView; }
@@ -51,6 +53,7 @@ public slots:
 signals:
     void requestBackToDashboard();
     void documentTitleChanged(const QString& title);
+    void requestToggleTheme();
 
 private slots:
     void updateCursorCoordinates(const QPointF& scenePos);
@@ -62,7 +65,6 @@ private slots:
 
 private:
     void setupUI();
-    void setupDarkTheme();
     void notifyTitleChanged();
 
     IO::ProjectManager* m_projectManager = nullptr;
@@ -75,6 +77,7 @@ private:
     QHash<ToolMode, QAction*> m_toolActions;
     QAction* m_undoAction = nullptr;
     QAction* m_redoAction = nullptr;
+    QAction* m_themeAction = nullptr;
 
     QDockWidget* m_leftSidebar = nullptr;
     LayersPanel* m_layersPanel = nullptr;

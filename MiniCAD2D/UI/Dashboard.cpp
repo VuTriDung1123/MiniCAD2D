@@ -47,7 +47,7 @@ Dashboard::Dashboard(IO::ProjectManager* projectManager, QWidget* parent)
     }
 
     setupUI();
-    setupDarkTheme();
+    applyTheme(AppTheme::Dark);
     updateNavigationStyles();
     refreshFileList();
 }
@@ -94,6 +94,8 @@ void Dashboard::setupUI()
     sidebarLayout->addWidget(m_btnLocalNav);
 
     sidebarLayout->addStretch();
+    m_btnThemeToggle = new QPushButton("Theme: Dark", sidebar);
+    sidebarLayout->addWidget(m_btnThemeToggle);
     sidebarLayout->addWidget(new QLabel("Mini CAD 2D v1.0", sidebar));
 
     mainLayout->addWidget(sidebar);
@@ -103,6 +105,7 @@ void Dashboard::setupUI()
     connect(m_btnNewFolder, &QPushButton::clicked, this, &Dashboard::onNewFolderClicked);
     connect(m_btnRecentNav, &QPushButton::clicked, this, &Dashboard::onShowRecentClicked);
     connect(m_btnLocalNav, &QPushButton::clicked, this, &Dashboard::onShowLocalClicked);
+    connect(m_btnThemeToggle, &QPushButton::clicked, this, &Dashboard::requestToggleTheme);
 
     // ==========================================
     // RIGHT COLUMN: FILE MANAGER AREA
@@ -392,70 +395,11 @@ void Dashboard::updateNavigationStyles()
     }
 }
 
-void Dashboard::setupDarkTheme()
+void Dashboard::applyTheme(AppTheme theme)
 {
-    const QString style = R"(
-        QWidget#Sidebar {
-            background-color: #222C37;
-            border-right: 1px solid #192028;
-        }
-        QWidget#MainContent {
-            background-color: #2D3A48;
-        }
-        QLabel { color: #D3D8DE; font-size: 14px; }
-        QLabel#Logo { font-size: 20px; font-weight: bold; color: #FFFFFF; }
-        QLabel#PageTitle { font-size: 16px; font-weight: bold; color: #FFFFFF; }
-
-        QPushButton {
-            background-color: transparent;
-            color: #FFFFFF;
-            border: 1px solid #5C6A79;
-            padding: 8px;
-            text-align: left;
-            border-radius: 4px;
-        }
-        QPushButton:hover { background-color: #3B4B5C; }
-        QPushButton:pressed { background-color: #4A5D72; }
-
-        QPushButton#NavButton {
-            border: none;
-            color: #D3D8DE;
-            padding: 6px 8px;
-        }
-        QPushButton#NavButton:checked {
-            background-color: #3B4B5C;
-            color: #FFFFFF;
-            font-weight: bold;
-        }
-
-        QLineEdit {
-            background-color: transparent;
-            color: #FFFFFF;
-            border: none;
-            border-bottom: 1px solid #5C6A79;
-            padding: 5px;
-        }
-        QLineEdit:focus {
-            border-bottom: 1px solid #4DA6FF;
-        }
-
-        QTableWidget {
-            background-color: transparent;
-            color: #FFFFFF;
-            border: none;
-            selection-background-color: #3B4B5C;
-            selection-color: #FFFFFF;
-        }
-        QHeaderView::section {
-            background-color: #3B4B5C;
-            color: #D3D8DE;
-            padding: 8px;
-            border: none;
-            text-align: left;
-        }
-        QTableWidget::item { border-bottom: 1px solid #3B4B5C; padding: 10px; }
-        QTableWidget::item:selected { background-color: #3B4B5C; }
-    )";
-
-    setStyleSheet(style);
+    setStyleSheet(ThemeManager::dashboardStyleSheet(theme));
+    if (m_btnThemeToggle != nullptr)
+    {
+        m_btnThemeToggle->setText("Theme: " + ThemeManager::themeName(theme));
+    }
 }

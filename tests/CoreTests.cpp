@@ -14,12 +14,14 @@
 #include "IO/ProjectManager.h"
 
 #include <QDir>
+#include <QElapsedTimer>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QTemporaryDir>
 #include <cmath>
 #include <iostream>
 #include <limits>
+#include <memory>
 
 namespace
 {
@@ -277,6 +279,92 @@ void testJsonAndProjectSecurity()
            "isPathInsideDirectory blocks parent traversal");
 }
 
+void testMemorySafetyAndStress()
+{
+    using namespace Core;
+    using namespace Commands;
+    using namespace IO;
+
+    constexpr int kShapeCount = 2000;
+    std::vector<std::weak_ptr<Shape>> weakRefs;
+    weakRefs.reserve(kShapeCount);
+
+    QElapsedTimer timer;
+    timer.start();
+
+    {
+        Document doc;
+        HistoryManager history;
+
+        // 1. Create 2,000 mixed shapes through Command Pattern
+        for (int i = 0; i < kShapeCount; ++i)
+        {
+            const double x = static_cast<double>((i % 50) * 20);
+            const double y = static_cast<double>((i / 50) * 20);
+            std::shared_ptr<Shape> shape;
+            switch (i % 4)
+            {
+            case 0:
+                shape = std::make_shared<Line>(QPointF(x, y), QPointF(x + 15.0, y + 10.0));
+                break;
+            case 1:
+                shape = std::make_shared<Rectangle>(QPointF(x, y), QPointF(x + 14.0, y + 12.0));
+                break;
+            case 2:
+                shape = std::make_shared<Circle>(QPointF(x + 7.0, y + 7.0), 6.0);
+                break;
+            default:
+                shape = std::make_shared<Polygon>(
+                    std::vector<QPointF>{ { x, y }, { x + 12.0, y }, { x + 6.0, y + 10.0 } }, true);
+                break;
+            }
+            shape->setId(doc.generateNextShapeId());
+            weakRefs.push_back(shape);
+            history.executeCommand(std::make_unique<AddShapeCommand>(doc, shape));
+        }
+
+        expect(doc.shapes().size() == kShapeCount, "Stress: 2,000 shapes created");
+        const qint64 createMs = timer.restart();
+
+        // 2. Batch Matrix3x3 transform + Undo + Redo on all 2,000 shapes
+        history.executeCommand(TransformShapeCommand::fromMatrix(
+            doc, doc.shapes(), Matrix3x3::rotation(30.0) * Matrix3x3::translation(5.0, -5.0), "BatchTransform"));
+        expect(history.undo(), "Stress: Undo 2,000-shape batch transform");
+        expect(history.redo(), "Stress: Redo 2,000-shape batch transform");
+        const qint64 transformMs = timer.restart();
+
+        // 3. Serialize & Deserialize all 2,000 shapes
+        const QByteArray jsonBytes = JsonSerializer::serializeToBytes(doc);
+        Document roundtripDoc;
+        QString err;
+        expect(JsonSerializer::deserializeFromBytes(jsonBytes, roundtripDoc, &err),
+               "Stress: Deserialize 2,000-shape JSON");
+        expect(roundtripDoc.shapes().size() == kShapeCount, "Stress: Roundtrip count == 2,000");
+        const qint64 jsonMs = timer.restart();
+
+        // 4. Undo all 2,000 additions and clear stacks
+        while (history.undo()) {}
+        expect(doc.shapes().empty(), "Stress: All shapes removed after full undo");
+        history.clear();
+        doc.clear();
+
+        std::cout << "[BENCHMARK 2000 shapes] create=" << createMs
+                  << "ms | transform+undo+redo=" << transformMs
+                  << "ms | json_roundtrip=" << jsonMs << "ms\n";
+    }
+
+    // 5. Verify ZERO memory leaks (every weak_ptr must be expired)
+    int leaked = 0;
+    for (const auto& w : weakRefs)
+    {
+        if (!w.expired())
+        {
+            ++leaked;
+        }
+    }
+    expect(leaked == 0, "Memory safety: zero leaked shapes after 2,000 create/transform/undo/clear cycle");
+}
+
 } // namespace
 
 int main()
@@ -286,10 +374,11 @@ int main()
     testDocument();
     testCommandsUndoRedo();
     testJsonAndProjectSecurity();
+    testMemorySafetyAndStress();
 
     if (g_failures == 0)
     {
-        std::cout << "All Core, Commands & IO unit tests PASSED!\n";
+        std::cout << "All Core, Commands, IO & Stress/Memory tests PASSED!\n";
         return 0;
     }
 

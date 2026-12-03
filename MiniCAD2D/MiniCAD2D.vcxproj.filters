@@ -101,6 +101,9 @@
     <ClCompile Include="UI\Workspace.cpp">
       <Filter>Source Files\UI</Filter>
     </ClCompile>
+    <ClCompile Include="UI\ThemeManager.cpp">
+      <Filter>Source Files\UI</Filter>
+    </ClCompile>
     <ClCompile Include="UI\PropertiesPanel.cpp">
       <Filter>Source Files\UI</Filter>
     </ClCompile>
@@ -185,6 +188,9 @@
       <Filter>Header Files\IO</Filter>
     </ClInclude>
     <ClInclude Include="UI\ShapeGraphicsItem.h">
+      <Filter>Header Files\UI</Filter>
+    </ClInclude>
+    <ClInclude Include="UI\ThemeManager.h">
       <Filter>Header Files\UI</Filter>
     </ClInclude>
     <ClInclude Include="UI\States\ICanvasState.h">

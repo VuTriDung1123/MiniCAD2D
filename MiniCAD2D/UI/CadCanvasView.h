@@ -5,6 +5,7 @@
 #include "Core/Matrix3x3.h"
 #include "Core/Shape.h"
 #include "UI/States/ICanvasState.h"
+#include "UI/ThemeManager.h"
 
 #include <QGraphicsView>
 #include <QHash>
@@ -43,9 +44,10 @@ public:
     ToolMode currentToolMode() const;
     void cancelCurrentState();
 
-    // Active drawing style
+    // Active drawing style & Theme
     const Core::ShapeStyle& activeStyle() const { return m_activeStyle; }
     void setActiveStyle(const Core::ShapeStyle& style) { m_activeStyle = style; }
+    void setCanvasPalette(const CanvasPalette& palette);
 
     // Document & scene synchronization
     void rebuildFromDocument();
@@ -121,6 +123,7 @@ private:
 
     std::unique_ptr<ICanvasState> m_state;
     Core::ShapeStyle m_activeStyle;
+    CanvasPalette m_palette;
 
     bool m_isPanning = false;
     bool m_spacePressed = false;

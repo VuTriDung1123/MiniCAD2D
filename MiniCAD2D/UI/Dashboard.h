@@ -1,6 +1,7 @@
 #pragma once
 
 #include "IO/ProjectManager.h"
+#include "UI/ThemeManager.h"
 
 #include <QString>
 #include <QWidget>
@@ -18,10 +19,12 @@ public:
     explicit Dashboard(IO::ProjectManager* projectManager = nullptr, QWidget* parent = nullptr);
 
     void refreshFileList();
+    void applyTheme(AppTheme theme);
 
 signals:
     void requestNewDrawing();
     void requestOpenDrawing(const QString& filePath);
+    void requestToggleTheme();
 
 private slots:
     void filterFiles(const QString& keyword);
@@ -39,7 +42,6 @@ private:
     };
 
     void setupUI();
-    void setupDarkTheme();
     void updateNavigationStyles();
     void addFileRow(const QString& fileType,
                     const QString& name,
@@ -59,6 +61,7 @@ private:
     QPushButton* m_btnNewFolder = nullptr;
     QPushButton* m_btnRecentNav = nullptr;
     QPushButton* m_btnLocalNav = nullptr;
+    QPushButton* m_btnThemeToggle = nullptr;
     QLabel* m_pageTitle = nullptr;
     QLineEdit* m_searchBox = nullptr;
     QTableWidget* m_fileTable = nullptr;
