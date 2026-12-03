@@ -1,3 +1,8 @@
+#include "Commands/AddShapeCommand.h"
+#include "Commands/DeleteShapeCommand.h"
+#include "Commands/HistoryManager.h"
+#include "Commands/ModifyStyleCommand.h"
+#include "Commands/TransformShapeCommand.h"
 #include "Core/Circle.h"
 #include "Core/Document.h"
 #include "Core/Line.h"
@@ -5,9 +10,13 @@
 #include "Core/Polygon.h"
 #include "Core/Rectangle.h"
 #include "Core/ShapeFactory.h"
+#include "IO/JsonSerializer.h"
+#include "IO/ProjectManager.h"
 
+#include <QDir>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QTemporaryDir>
 #include <cmath>
 #include <iostream>
 #include <limits>
@@ -167,6 +176,107 @@ void testDocument()
     expect(approxEqual(rect->width(), 10.0, 1e-6), "Snapshot restore preserves exact width");
 }
 
+void testCommandsUndoRedo()
+{
+    using namespace Core;
+    using namespace Commands;
+
+    Document doc;
+    HistoryManager history;
+
+    expect(!history.undo(), "Undo on empty stack returns false");
+    expect(!history.redo(), "Redo on empty stack returns false");
+
+    auto line = std::make_shared<Line>(QPointF(0.0, 0.0), QPointF(10.0, 0.0));
+    line->setId(doc.generateNextShapeId());
+    history.executeCommand(std::make_unique<AddShapeCommand>(doc, line));
+    expect(doc.shapes().size() == 1 && history.canUndo(), "AddShapeCommand executed");
+
+    // Transform + Undo + Redo
+    history.executeCommand(TransformShapeCommand::fromMatrix(
+        doc, { line }, Matrix3x3::translation(5.0, 7.0), "Move"));
+    expect(pointApproxEqual(line->startPoint(), QPointF(5.0, 7.0)), "TransformShapeCommand move");
+
+    expect(history.undo(), "Undo move");
+    expect(pointApproxEqual(line->startPoint(), QPointF(0.0, 0.0)), "Undo move restored original point");
+    expect(history.canRedo(), "Redo available after undo");
+
+    // Executing a new command after Undo MUST clear Redo stack (FR-17)
+    ModifyStyleCommand::Entry se;
+    se.target = line;
+    se.oldStyle = line->style();
+    se.newStyle = se.oldStyle;
+    se.newStyle.color = QColor("#FF0000");
+    se.oldLayer = line->layer();
+    se.newLayer = line->layer();
+    history.executeCommand(std::make_unique<ModifyStyleCommand>(doc, std::vector<ModifyStyleCommand::Entry>{ se }));
+    expect(!history.canRedo(), "New command after Undo clears redo stack");
+    expect(line->style().color == QColor("#FF0000"), "ModifyStyleCommand applied");
+
+    // Delete + Undo
+    history.executeCommand(std::make_unique<DeleteShapeCommand>(doc, std::vector<std::shared_ptr<Shape>>{ line }));
+    expect(doc.shapes().empty(), "DeleteShapeCommand removed shape");
+    expect(history.undo(), "Undo delete restored shape");
+    expect(doc.shapes().size() == 1, "Shape restored after undo delete");
+}
+
+void testJsonAndProjectSecurity()
+{
+    using namespace Core;
+    using namespace IO;
+
+    Document doc;
+    doc.setName("TestPlan");
+    Layer layer;
+    layer.name = "Dimensions";
+    layer.color = QColor("#00FF00");
+    doc.addLayer(layer);
+
+    auto line = std::make_shared<Line>(QPointF(10.0, 20.0), QPointF(150.0, 80.0));
+    auto rect = std::make_shared<Rectangle>(QPointF(0.0, 0.0), QPointF(40.0, 30.0));
+    rect->rotate(30.0);
+    auto circle = std::make_shared<Circle>(QPointF(50.0, 60.0), 25.0);
+    auto poly = std::make_shared<Polygon>(std::vector<QPointF>{ { 0, 0 }, { 10, 0 }, { 5, 8 } }, true);
+    poly->setLayer("Dimensions");
+
+    doc.addShape(line);
+    doc.addShape(rect);
+    doc.addShape(circle);
+    doc.addShape(poly);
+
+    QTemporaryDir tempDir;
+    expect(tempDir.isValid(), "Temporary dir created for IO tests");
+    const QString savePath = tempDir.filePath("drawing_test.json");
+    QString err;
+    expect(JsonSerializer::saveToFile(doc, savePath, &err), "Save document to JSON file");
+
+    Document loaded;
+    expect(JsonSerializer::loadFromFile(savePath, loaded, &err), "Load document from JSON file");
+    expect(loaded.name() == "TestPlan", "Loaded document name preserved");
+    expect(loaded.shapes().size() == 4, "Loaded shape count matches");
+    expect(loaded.findLayer("Dimensions") != nullptr, "Loaded custom layer preserved");
+
+    // Malformed JSON rejected safely
+    Document badDoc;
+    expect(!JsonSerializer::deserializeFromBytes("{not valid json", badDoc, &err), "Reject malformed JSON");
+    expect(!JsonSerializer::deserializeFromBytes(R"({"version":"1.0"})", badDoc, &err), "Reject missing shapes");
+
+    // Path traversal & Windows reserved name security checks
+    expect(!ProjectManager::isValidEntryName(".."), "Reject '..' name");
+    expect(!ProjectManager::isValidEntryName("../escape"), "Reject '../escape'");
+    expect(!ProjectManager::isValidEntryName("CON"), "Reject Windows reserved CON");
+    expect(!ProjectManager::isValidEntryName("nul.json"), "Reject Windows reserved nul.json");
+    expect(!ProjectManager::isValidEntryName("bad*name"), "Reject wildcard char");
+    expect(ProjectManager::isValidEntryName("FloorPlan_01"), "Accept valid folder name");
+
+    ProjectManager pm;
+    pm.setWorkspaceRoot(tempDir.path());
+    expect(!pm.createFolder(tempDir.path(), "../outside", &err), "Block path traversal in createFolder");
+    expect(pm.createFolder(tempDir.path(), "SubFolder", &err), "Create valid folder inside workspace");
+    expect(!ProjectManager::isPathInsideDirectory(tempDir.path() + "/../outside", tempDir.path()),
+           "isPathInsideDirectory blocks parent traversal");
+}
+
 } // namespace
 
 int main()
@@ -174,10 +284,12 @@ int main()
     testMatrix3x3();
     testShapesAndFactory();
     testDocument();
+    testCommandsUndoRedo();
+    testJsonAndProjectSecurity();
 
     if (g_failures == 0)
     {
-        std::cout << "All Core unit tests PASSED!\n";
+        std::cout << "All Core, Commands & IO unit tests PASSED!\n";
         return 0;
     }
 

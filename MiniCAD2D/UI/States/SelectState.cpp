@@ -261,7 +261,20 @@ void SelectState::onMouseRelease(CadCanvasView* view,
     }
     else if (m_didModify)
     {
-        view->notifyDocumentModified();
+        QString label = "Transform";
+        if (m_dragMode == DragMode::Move)
+        {
+            label = "Move";
+        }
+        else if (m_dragMode == DragMode::Rotate)
+        {
+            label = "Rotate";
+        }
+        else if (m_dragMode == DragMode::Scale)
+        {
+            label = "Scale";
+        }
+        view->recordInteractiveTransform(m_snapshots, label);
     }
 
     m_dragMode = DragMode::None;

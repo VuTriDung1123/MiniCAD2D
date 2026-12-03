@@ -15,6 +15,18 @@
     <Filter Include="Header Files\Core">
       <UniqueIdentifier>{9E3F2C51-3D56-4B8E-AC1F-2B3C4D5E6F70}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Source Files\Commands">
+      <UniqueIdentifier>{A1B2C3D4-E5F6-4789-9A0B-1C2D3E4F5A6B}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Header Files\Commands">
+      <UniqueIdentifier>{B2C3D4E5-F6A7-4890-AB1C-2D3E4F5A6B7C}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\IO">
+      <UniqueIdentifier>{C3D4E5F6-A7B8-4901-BC2D-3E4F5A6B7C8D}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Header Files\IO">
+      <UniqueIdentifier>{D4E5F6A7-B8C9-4012-CD3E-4F5A6B7C8D9E}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Source Files\UI">
       <UniqueIdentifier>{71A79B10-5B68-4B4B-A1D2-5C8C9D8B7E11}</UniqueIdentifier>
     </Filter>
@@ -58,6 +70,27 @@
     </ClCompile>
     <ClCompile Include="Core\Document.cpp">
       <Filter>Source Files\Core</Filter>
+    </ClCompile>
+    <ClCompile Include="Commands\HistoryManager.cpp">
+      <Filter>Source Files\Commands</Filter>
+    </ClCompile>
+    <ClCompile Include="Commands\AddShapeCommand.cpp">
+      <Filter>Source Files\Commands</Filter>
+    </ClCompile>
+    <ClCompile Include="Commands\DeleteShapeCommand.cpp">
+      <Filter>Source Files\Commands</Filter>
+    </ClCompile>
+    <ClCompile Include="Commands\TransformShapeCommand.cpp">
+      <Filter>Source Files\Commands</Filter>
+    </ClCompile>
+    <ClCompile Include="Commands\ModifyStyleCommand.cpp">
+      <Filter>Source Files\Commands</Filter>
+    </ClCompile>
+    <ClCompile Include="IO\JsonSerializer.cpp">
+      <Filter>Source Files\IO</Filter>
+    </ClCompile>
+    <ClCompile Include="IO\ProjectManager.cpp">
+      <Filter>Source Files\IO</Filter>
     </ClCompile>
     <ClCompile Include="UI\MainWindow.cpp">
       <Filter>Source Files\UI</Filter>
@@ -126,6 +159,30 @@
     </ClInclude>
     <ClInclude Include="Core\Document.h">
       <Filter>Header Files\Core</Filter>
+    </ClInclude>
+    <ClInclude Include="Commands\ICommand.h">
+      <Filter>Header Files\Commands</Filter>
+    </ClInclude>
+    <ClInclude Include="Commands\HistoryManager.h">
+      <Filter>Header Files\Commands</Filter>
+    </ClInclude>
+    <ClInclude Include="Commands\AddShapeCommand.h">
+      <Filter>Header Files\Commands</Filter>
+    </ClInclude>
+    <ClInclude Include="Commands\DeleteShapeCommand.h">
+      <Filter>Header Files\Commands</Filter>
+    </ClInclude>
+    <ClInclude Include="Commands\TransformShapeCommand.h">
+      <Filter>Header Files\Commands</Filter>
+    </ClInclude>
+    <ClInclude Include="Commands\ModifyStyleCommand.h">
+      <Filter>Header Files\Commands</Filter>
+    </ClInclude>
+    <ClInclude Include="IO\JsonSerializer.h">
+      <Filter>Header Files\IO</Filter>
+    </ClInclude>
+    <ClInclude Include="IO\ProjectManager.h">
+      <Filter>Header Files\IO</Filter>
     </ClInclude>
     <ClInclude Include="UI\ShapeGraphicsItem.h">
       <Filter>Header Files\UI</Filter>

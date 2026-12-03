@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 
-project(MiniCAD2D VERSION 0.2.0 LANGUAGES CXX)
+project(MiniCAD2D VERSION 1.0.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -29,6 +29,27 @@ set(CORE_SOURCES
     MiniCAD2D/Core/Layer.cpp
     MiniCAD2D/Core/Document.h
     MiniCAD2D/Core/Document.cpp
+)
+
+set(COMMAND_SOURCES
+    MiniCAD2D/Commands/ICommand.h
+    MiniCAD2D/Commands/HistoryManager.h
+    MiniCAD2D/Commands/HistoryManager.cpp
+    MiniCAD2D/Commands/AddShapeCommand.h
+    MiniCAD2D/Commands/AddShapeCommand.cpp
+    MiniCAD2D/Commands/DeleteShapeCommand.h
+    MiniCAD2D/Commands/DeleteShapeCommand.cpp
+    MiniCAD2D/Commands/TransformShapeCommand.h
+    MiniCAD2D/Commands/TransformShapeCommand.cpp
+    MiniCAD2D/Commands/ModifyStyleCommand.h
+    MiniCAD2D/Commands/ModifyStyleCommand.cpp
+)
+
+set(IO_SOURCES
+    MiniCAD2D/IO/JsonSerializer.h
+    MiniCAD2D/IO/JsonSerializer.cpp
+    MiniCAD2D/IO/ProjectManager.h
+    MiniCAD2D/IO/ProjectManager.cpp
 )
 
 set(UI_SOURCES
@@ -64,6 +85,8 @@ set(UI_SOURCES
 add_executable(MiniCAD2D WIN32
     MiniCAD2D/main.cpp
     ${CORE_SOURCES}
+    ${COMMAND_SOURCES}
+    ${IO_SOURCES}
     ${UI_SOURCES}
 )
 
@@ -83,12 +106,14 @@ else()
     target_compile_options(MiniCAD2D PRIVATE -Wall -Wextra)
 endif()
 
-option(MINICAD_BUILD_TESTS "Build Core unit tests" ON)
+option(MINICAD_BUILD_TESTS "Build Core, Commands, and IO unit tests" ON)
 if(MINICAD_BUILD_TESTS)
     enable_testing()
     add_executable(MiniCAD2D_CoreTests
         tests/CoreTests.cpp
         ${CORE_SOURCES}
+        ${COMMAND_SOURCES}
+        ${IO_SOURCES}
     )
     target_include_directories(MiniCAD2D_CoreTests PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/MiniCAD2D

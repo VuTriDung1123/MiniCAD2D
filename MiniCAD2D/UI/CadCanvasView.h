@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Commands/HistoryManager.h"
 #include "Core/Document.h"
 #include "Core/Matrix3x3.h"
 #include "Core/Shape.h"
@@ -33,6 +34,9 @@ public:
     void setDocument(Core::Document* document);
     Core::Document* document() const { return m_document; }
 
+    void setHistoryManager(Commands::HistoryManager* history) { m_history = history; }
+    Commands::HistoryManager* historyManager() const { return m_history; }
+
     // State Pattern management
     void setState(std::unique_ptr<ICanvasState> state);
     ICanvasState* currentState() const { return m_state.get(); }
@@ -45,6 +49,7 @@ public:
 
     // Document & scene synchronization
     void rebuildFromDocument();
+    void syncSceneWithDocument();
     bool commitNewShape(const std::shared_ptr<Core::Shape>& shape);
     ShapeGraphicsItem* addShapeItem(const std::shared_ptr<Core::Shape>& shape);
     bool removeShapeItem(const QString& shapeId);
@@ -67,7 +72,10 @@ public:
     QRectF selectionBoundingRect() const;
 
     // Editing & Transformations (FR-09 .. FR-12, FR-15)
-    bool applyTransformToSelection(const Core::Matrix3x3& matrix);
+    bool applyTransformToSelection(const Core::Matrix3x3& matrix, const QString& label = "Transform");
+    void recordInteractiveTransform(
+        const std::vector<std::pair<std::shared_ptr<Core::Shape>, std::shared_ptr<Core::Shape>>>& beforeSnapshots,
+        const QString& label);
     int deleteSelectedShapes();
     void applyStyleToSelection(const Core::ShapeStyle& style);
     void moveSelectionToLayer(const QString& layerName);
@@ -107,6 +115,7 @@ private:
 
     QGraphicsScene* m_scene = nullptr;
     Core::Document* m_document = nullptr;
+    Commands::HistoryManager* m_history = nullptr;
     QHash<QString, ShapeGraphicsItem*> m_shapeItems;
     QSet<QString> m_selectedIds;
 

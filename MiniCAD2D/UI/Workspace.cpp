@@ -3,6 +3,7 @@
 #include "Core/Line.h"
 #include "Core/Matrix3x3.h"
 #include "Core/Rectangle.h"
+#include "IO/JsonSerializer.h"
 #include "UI/CadCanvasView.h"
 #include "UI/LayersPanel.h"
 #include "UI/PropertiesPanel.h"
@@ -16,8 +17,12 @@
 #include <QAction>
 #include <QActionGroup>
 #include <QDockWidget>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QRegularExpression>
 #include <QStatusBar>
@@ -44,15 +49,22 @@ bool parseDoubleArg(const QString& token, double& outValue)
 
 } // namespace
 
-Workspace::Workspace(QWidget* parent)
+Workspace::Workspace(IO::ProjectManager* projectManager, QWidget* parent)
     : QMainWindow(parent)
+    , m_projectManager(projectManager)
     , m_document(std::make_unique<Core::Document>())
+    , m_history(std::make_unique<Commands::HistoryManager>())
 {
     setWindowFlags(Qt::Widget);
+
+    m_history->setOnChangedCallback([this]() {
+        updateHistoryActions();
+    });
 
     setupUI();
     setupDarkTheme();
     syncInspectorPanels();
+    updateHistoryActions();
     setToolMode(ToolMode::Select);
 }
 
@@ -60,6 +72,10 @@ Workspace::~Workspace() = default;
 
 void Workspace::newDrawing()
 {
+    if (m_history != nullptr)
+    {
+        m_history->clear();
+    }
     if (m_document != nullptr)
     {
         m_document->clear();
@@ -76,8 +92,130 @@ void Workspace::newDrawing()
         appendConsoleLog("New drawing initialized. Type HELP for available commands.");
     }
     syncInspectorPanels();
+    updateHistoryActions();
     setToolMode(ToolMode::Select);
     updateCursorCoordinates(QPointF(0.0, 0.0));
+    notifyTitleChanged();
+}
+
+bool Workspace::openDrawing(const QString& filePath)
+{
+    if (filePath.trimmed().isEmpty())
+    {
+        return false;
+    }
+
+    Core::Document loadedDoc;
+    QString errorMsg;
+    if (!IO::JsonSerializer::loadFromFile(filePath, loadedDoc, &errorMsg))
+    {
+        QMessageBox::warning(this, "Open Drawing Failed", errorMsg);
+        appendConsoleLog("Failed to open file: " + errorMsg);
+        return false;
+    }
+
+    if (m_history != nullptr)
+    {
+        m_history->clear();
+    }
+    *m_document = std::move(loadedDoc);
+
+    if (m_canvasView != nullptr)
+    {
+        m_canvasView->cancelCurrentState();
+        m_canvasView->rebuildFromDocument();
+        m_canvasView->resetView();
+    }
+    if (m_projectManager != nullptr)
+    {
+        m_projectManager->addRecentFile(m_document->filePath());
+    }
+
+    syncInspectorPanels();
+    updateHistoryActions();
+    setToolMode(ToolMode::Select);
+    notifyTitleChanged();
+    appendConsoleLog(QString("Opened '%1' (%2 shape(s)).")
+                         .arg(m_document->name())
+                         .arg(m_document->shapes().size()));
+    return true;
+}
+
+bool Workspace::saveDrawing(bool saveAs)
+{
+    if (m_document == nullptr)
+    {
+        return false;
+    }
+
+    QString targetPath = m_document->filePath();
+    if (saveAs || targetPath.isEmpty())
+    {
+        const QString defaultDir = m_projectManager != nullptr ? m_projectManager->workspaceRoot() : QString();
+        const QString defaultFile = defaultDir.isEmpty()
+                                        ? (m_document->name() + ".json")
+                                        : (defaultDir + "/" + m_document->name() + ".json");
+        targetPath = QFileDialog::getSaveFileName(
+            this,
+            saveAs ? "Save Drawing As" : "Save Drawing",
+            defaultFile,
+            "MiniCAD JSON Drawings (*.json)");
+        if (targetPath.isEmpty())
+        {
+            return false;
+        }
+        if (!targetPath.endsWith(".json", Qt::CaseInsensitive))
+        {
+            targetPath += ".json";
+        }
+    }
+
+    const QFileInfo fi(targetPath);
+    if (!fi.completeBaseName().isEmpty())
+    {
+        m_document->setName(fi.completeBaseName());
+    }
+
+    QString errorMsg;
+    if (!IO::JsonSerializer::saveToFile(*m_document, targetPath, &errorMsg))
+    {
+        QMessageBox::warning(this, "Save Failed", errorMsg);
+        appendConsoleLog("Save failed: " + errorMsg);
+        return false;
+    }
+
+    m_document->setFilePath(fi.absoluteFilePath());
+    m_document->setDirty(false);
+    if (m_projectManager != nullptr)
+    {
+        m_projectManager->addRecentFile(m_document->filePath());
+    }
+
+    notifyTitleChanged();
+    appendConsoleLog(QString("Saved drawing to '%1'.").arg(m_document->filePath()));
+    return true;
+}
+
+bool Workspace::confirmDiscardIfDirty()
+{
+    if (m_document == nullptr || !m_document->isDirty())
+    {
+        return true;
+    }
+
+    const QMessageBox::StandardButton choice = QMessageBox::question(
+        this,
+        "Unsaved Changes",
+        QString("Drawing '%1' has unsaved changes. Do you want to save before continuing?")
+            .arg(m_document->name()),
+        QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel,
+        QMessageBox::Save);
+
+    if (choice == QMessageBox::Save)
+    {
+        return saveDrawing(false);
+    }
+    return choice == QMessageBox::Discard;
 }
 
 void Workspace::prepareForHide()
@@ -134,6 +272,77 @@ void Workspace::setToolMode(ToolMode mode)
     case ToolMode::Select:
         m_canvasView->setState(std::make_unique<SelectState>());
         break;
+    }
+}
+
+void Workspace::performUndo()
+{
+    if (m_history == nullptr || !m_history->canUndo())
+    {
+        appendConsoleLog("Nothing to undo.");
+        return;
+    }
+
+    if (m_canvasView != nullptr)
+    {
+        m_canvasView->cancelCurrentState();
+    }
+
+    const QString desc = m_history->nextUndoDescription();
+    if (m_history->undo())
+    {
+        if (m_canvasView != nullptr)
+        {
+            m_canvasView->syncSceneWithDocument();
+        }
+        syncInspectorPanels();
+        notifyTitleChanged();
+        appendConsoleLog("Undo: " + desc);
+    }
+}
+
+void Workspace::performRedo()
+{
+    if (m_history == nullptr || !m_history->canRedo())
+    {
+        appendConsoleLog("Nothing to redo.");
+        return;
+    }
+
+    if (m_canvasView != nullptr)
+    {
+        m_canvasView->cancelCurrentState();
+    }
+
+    const QString desc = m_history->nextRedoDescription();
+    if (m_history->redo())
+    {
+        if (m_canvasView != nullptr)
+        {
+            m_canvasView->syncSceneWithDocument();
+        }
+        syncInspectorPanels();
+        notifyTitleChanged();
+        appendConsoleLog("Redo: " + desc);
+    }
+}
+
+void Workspace::openDrawingDialog()
+{
+    if (!confirmDiscardIfDirty())
+    {
+        return;
+    }
+
+    const QString startDir = m_projectManager != nullptr ? m_projectManager->workspaceRoot() : QString();
+    const QString path = QFileDialog::getOpenFileName(
+        this,
+        "Open Drawing",
+        startDir,
+        "MiniCAD JSON Drawings (*.json)");
+    if (!path.isEmpty())
+    {
+        openDrawing(path);
     }
 }
 
@@ -235,7 +444,7 @@ void Workspace::executeCommand(const QString& rawCommand)
             double dx = 0.0, dy = 0.0;
             if (parseDoubleArg(tokens[1], dx) && parseDoubleArg(tokens[2], dy))
             {
-                if (!m_canvasView->applyTransformToSelection(Core::Matrix3x3::translation(dx, dy)))
+                if (!m_canvasView->applyTransformToSelection(Core::Matrix3x3::translation(dx, dy), "Move"))
                 {
                     appendConsoleLog("No unlocked shapes selected to move.");
                 }
@@ -265,7 +474,7 @@ void Workspace::executeCommand(const QString& rawCommand)
                     return;
                 }
                 const QPointF pivot = m_canvasView->selectionBoundingRect().center();
-                if (m_canvasView->applyTransformToSelection(Core::Matrix3x3::rotationAround(pivot, angle)))
+                if (m_canvasView->applyTransformToSelection(Core::Matrix3x3::rotationAround(pivot, angle), "Rotate"))
                 {
                     appendConsoleLog(QString("Rotated selection by %1 deg.").arg(angle));
                 }
@@ -293,7 +502,7 @@ void Workspace::executeCommand(const QString& rawCommand)
                     return;
                 }
                 const QPointF pivot = m_canvasView->selectionBoundingRect().center();
-                if (m_canvasView->applyTransformToSelection(Core::Matrix3x3::scalingAround(pivot, sx, sy)))
+                if (m_canvasView->applyTransformToSelection(Core::Matrix3x3::scalingAround(pivot, sx, sy), "Scale"))
                 {
                     appendConsoleLog(QString("Scaled selection by (%1, %2).").arg(sx).arg(sy));
                 }
@@ -312,6 +521,36 @@ void Workspace::executeCommand(const QString& rawCommand)
         {
             appendConsoleLog("No unlocked shapes selected to delete.");
         }
+        return;
+    }
+
+    if (cmd == "U" || cmd == "UNDO")
+    {
+        performUndo();
+        return;
+    }
+
+    if (cmd == "REDO")
+    {
+        performRedo();
+        return;
+    }
+
+    if (cmd == "SAVE")
+    {
+        saveDrawing(false);
+        return;
+    }
+
+    if (cmd == "SAVEAS")
+    {
+        saveDrawing(true);
+        return;
+    }
+
+    if (cmd == "OPEN")
+    {
+        openDrawingDialog();
         return;
     }
 
@@ -339,7 +578,7 @@ void Workspace::executeCommand(const QString& rawCommand)
         appendConsoleLog(
             "Commands: S/SELECT | L/LINE [x1 y1 x2 y2] | R/RECT [x1 y1 x2 y2] | "
             "C/CIRCLE [cx cy r] | P/POLYGON | M/MOVE [dx dy] | RO/ROTATE [deg] | "
-            "SC/SCALE [sx [sy]] | DEL/DELETE | Z/RESET | CLEAR");
+            "SC/SCALE [sx [sy]] | DEL | U/UNDO | REDO | SAVE | SAVEAS | OPEN | Z/RESET | CLEAR");
         return;
     }
 
@@ -401,11 +640,50 @@ void Workspace::syncInspectorPanels()
     }
 }
 
+void Workspace::updateHistoryActions()
+{
+    if (m_history == nullptr)
+    {
+        return;
+    }
+    if (m_undoAction != nullptr)
+    {
+        m_undoAction->setEnabled(m_history->canUndo());
+        const QString desc = m_history->nextUndoDescription();
+        m_undoAction->setToolTip(desc.isEmpty() ? "Undo (Ctrl+Z)" : ("Undo " + desc + " (Ctrl+Z)"));
+    }
+    if (m_redoAction != nullptr)
+    {
+        m_redoAction->setEnabled(m_history->canRedo());
+        const QString desc = m_history->nextRedoDescription();
+        m_redoAction->setToolTip(desc.isEmpty() ? "Redo (Ctrl+Y)" : ("Redo " + desc + " (Ctrl+Y)"));
+    }
+}
+
+void Workspace::onBackToDashboardClicked()
+{
+    if (confirmDiscardIfDirty())
+    {
+        emit requestBackToDashboard();
+    }
+}
+
+void Workspace::notifyTitleChanged()
+{
+    if (m_document == nullptr)
+    {
+        return;
+    }
+    const QString dirtyMark = m_document->isDirty() ? " *" : "";
+    emit documentTitleChanged(QString("Mini CAD 2D - %1%2").arg(m_document->name(), dirtyMark));
+}
+
 void Workspace::setupUI()
 {
     // 1. CENTRAL CANVAS
     m_canvasView = new CadCanvasView(this);
     m_canvasView->setDocument(m_document.get());
+    m_canvasView->setHistoryManager(m_history.get());
     setCentralWidget(m_canvasView);
 
     connect(m_canvasView, &CadCanvasView::cursorScenePosChanged,
@@ -418,8 +696,10 @@ void Workspace::setupUI()
             this, &Workspace::setToolMode);
     connect(m_canvasView, &CadCanvasView::selectionChanged,
             this, &Workspace::syncInspectorPanels);
+    connect(m_canvasView, &CadCanvasView::documentModified,
+            this, &Workspace::notifyTitleChanged);
 
-    // 2. LEFT SIDEBAR (LayersPanel + PropertiesPanel)
+    // 2. LEFT SIDEBAR (PropertiesPanel + LayersPanel)
     m_leftSidebar = new QDockWidget("Inspector", this);
     m_leftSidebar->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
     m_leftSidebar->setMinimumWidth(240);
@@ -439,6 +719,7 @@ void Workspace::setupUI()
     connect(m_layersPanel, &LayersPanel::layersChanged, this, [this]() {
         m_canvasView->refreshLayerVisibility();
         m_propertiesPanel->refreshLayers(m_document.get());
+        notifyTitleChanged();
     });
     connect(m_layersPanel, &LayersPanel::activeLayerChanged, this, [this](const QString& layerName) {
         appendConsoleLog(QString("Active layer set to '%1'.").arg(layerName));
@@ -450,7 +731,7 @@ void Workspace::setupUI()
     connect(m_propertiesPanel, &PropertiesPanel::layerAssignmentRequested,
             m_canvasView, &CadCanvasView::moveSelectionToLayer);
     connect(m_propertiesPanel, &PropertiesPanel::moveRequested, this, [this](double dx, double dy) {
-        if (m_canvasView->applyTransformToSelection(Core::Matrix3x3::translation(dx, dy)))
+        if (m_canvasView->applyTransformToSelection(Core::Matrix3x3::translation(dx, dy), "Move"))
         {
             appendConsoleLog(QString("Moved selection by (%1, %2).").arg(dx).arg(dy));
         }
@@ -459,7 +740,7 @@ void Workspace::setupUI()
         if (m_canvasView->hasSelection())
         {
             const QPointF pivot = m_canvasView->selectionBoundingRect().center();
-            if (m_canvasView->applyTransformToSelection(Core::Matrix3x3::rotationAround(pivot, angleDeg)))
+            if (m_canvasView->applyTransformToSelection(Core::Matrix3x3::rotationAround(pivot, angleDeg), "Rotate"))
             {
                 appendConsoleLog(QString("Rotated selection by %1 deg.").arg(angleDeg));
             }
@@ -469,14 +750,14 @@ void Workspace::setupUI()
         if (m_canvasView->hasSelection())
         {
             const QPointF pivot = m_canvasView->selectionBoundingRect().center();
-            if (m_canvasView->applyTransformToSelection(Core::Matrix3x3::scalingAround(pivot, sx, sy)))
+            if (m_canvasView->applyTransformToSelection(Core::Matrix3x3::scalingAround(pivot, sx, sy), "Scale"))
             {
                 appendConsoleLog(QString("Scaled selection by (%1, %2).").arg(sx).arg(sy));
             }
         }
     });
 
-    // 3. BOTTOM COMMAND LINE (History Log + Input)
+    // 3. BOTTOM COMMAND LINE
     m_bottomConsole = new QDockWidget("Command Line", this);
     m_bottomConsole->setFeatures(QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable);
     m_bottomConsole->setAllowedAreas(Qt::BottomDockWidgetArea | Qt::TopDockWidgetArea);
@@ -493,7 +774,7 @@ void Workspace::setupUI()
     m_cmdLog->setPlaceholderText("Command history...");
 
     m_cmdInput = new QLineEdit(consoleContainer);
-    m_cmdInput->setPlaceholderText("Type a command (e.g. L, R, C, P, MOVE 10 20, ROTATE 45, SCALE 1.5, HELP)...");
+    m_cmdInput->setPlaceholderText("Type a command (e.g. L, R, C, P, MOVE 10 20, ROTATE 45, UNDO, SAVE, HELP)...");
     connect(m_cmdInput, &QLineEdit::returnPressed, this, &Workspace::onCommandEntered);
 
     consoleLayout->addWidget(m_cmdLog);
@@ -507,7 +788,31 @@ void Workspace::setupUI()
     addToolBar(Qt::TopToolBarArea, m_topToolBar);
 
     QAction* backAction = m_topToolBar->addAction("Dashboard");
-    connect(backAction, &QAction::triggered, this, &Workspace::requestBackToDashboard);
+    connect(backAction, &QAction::triggered, this, &Workspace::onBackToDashboardClicked);
+
+    QAction* openAction = m_topToolBar->addAction("Open");
+    openAction->setShortcut(QKeySequence::Open);
+    connect(openAction, &QAction::triggered, this, &Workspace::openDrawingDialog);
+
+    QAction* saveAction = m_topToolBar->addAction("Save");
+    saveAction->setShortcut(QKeySequence::Save);
+    connect(saveAction, &QAction::triggered, this, [this]() { saveDrawing(false); });
+
+    QAction* saveAsAction = m_topToolBar->addAction("Save As");
+    saveAsAction->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_S));
+    connect(saveAsAction, &QAction::triggered, this, [this]() { saveDrawing(true); });
+
+    m_topToolBar->addSeparator();
+
+    m_undoAction = m_topToolBar->addAction("Undo");
+    m_undoAction->setShortcut(QKeySequence::Undo);
+    connect(m_undoAction, &QAction::triggered, this, &Workspace::performUndo);
+
+    m_redoAction = m_topToolBar->addAction("Redo");
+    m_redoAction->setShortcuts({ QKeySequence(Qt::CTRL | Qt::Key_Y),
+                                 QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Z) });
+    connect(m_redoAction, &QAction::triggered, this, &Workspace::performRedo);
+
     m_topToolBar->addSeparator();
 
     m_toolActionGroup = new QActionGroup(this);
@@ -562,11 +867,12 @@ void Workspace::setupDarkTheme()
         QGraphicsView { background-color: #1E2832; border: none; }
         QDockWidget { color: #FFFFFF; font-weight: bold; }
         QDockWidget::title { background: #2D3A48; padding: 5px; }
-        QToolBar { background-color: #2D3A48; border-bottom: 1px solid #1E2832; spacing: 6px; padding: 4px; }
-        QToolBar QToolButton { color: #D3D8DE; padding: 6px 10px; border-radius: 4px; }
+        QToolBar { background-color: #2D3A48; border-bottom: 1px solid #1E2832; spacing: 5px; padding: 4px; }
+        QToolBar QToolButton { color: #D3D8DE; padding: 5px 8px; border-radius: 4px; }
         QToolBar QToolButton:hover { background-color: #3B4B5C; }
         QToolBar QToolButton:pressed { background-color: #4A5D72; color: #FFFFFF; }
         QToolBar QToolButton:checked { background-color: #3B7DDD; color: #FFFFFF; }
+        QToolBar QToolButton:disabled { color: #677482; }
         QPlainTextEdit { background-color: #192028; color: #A9B7C6; border: 1px solid #3B4B5C; font-family: Consolas; font-size: 12px; }
         QLineEdit { background-color: #1E2832; color: #FFFFFF; border: 1px solid #3B4B5C; padding: 6px 8px; font-family: Consolas; }
         QTabWidget::pane { border: 1px solid #3B4B5C; background: #2D3A48; }

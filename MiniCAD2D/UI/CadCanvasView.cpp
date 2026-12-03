@@ -1,4 +1,8 @@
 #include "UI/CadCanvasView.h"
+#include "Commands/AddShapeCommand.h"
+#include "Commands/DeleteShapeCommand.h"
+#include "Commands/ModifyStyleCommand.h"
+#include "Commands/TransformShapeCommand.h"
 #include "UI/ShapeGraphicsItem.h"
 #include "UI/States/SelectState.h"
 
@@ -120,6 +124,69 @@ void CadCanvasView::rebuildFromDocument()
     emit selectionChanged();
 }
 
+void CadCanvasView::syncSceneWithDocument()
+{
+    if (m_document == nullptr)
+    {
+        rebuildFromDocument();
+        return;
+    }
+
+    QSet<QString> docIds;
+    for (const std::shared_ptr<Core::Shape>& shape : m_document->shapes())
+    {
+        if (shape != nullptr)
+        {
+            docIds.insert(shape->id());
+        }
+    }
+
+    // Remove scene items no longer in document
+    const QStringList existingKeys = m_shapeItems.keys();
+    for (const QString& id : existingKeys)
+    {
+        if (!docIds.contains(id))
+        {
+            removeShapeItem(id);
+        }
+    }
+
+    // Add missing items and sync geometry/visibility for existing ones
+    for (const std::shared_ptr<Core::Shape>& shape : m_document->shapes())
+    {
+        if (shape == nullptr)
+        {
+            continue;
+        }
+        ShapeGraphicsItem* item = findShapeItem(shape->id());
+        if (item == nullptr)
+        {
+            addShapeItem(shape);
+        }
+        else
+        {
+            item->setVisible(m_document->isLayerVisible(shape->layer()));
+            item->syncGeometry();
+        }
+    }
+
+    // Prune selection of deleted/hidden/locked shapes
+    const QStringList selIds = selectedShapeIds();
+    for (const QString& id : selIds)
+    {
+        auto shape = m_document->findShape(id);
+        if (shape == nullptr ||
+            !m_document->isLayerVisible(shape->layer()) ||
+            m_document->isLayerLocked(shape->layer()))
+        {
+            m_selectedIds.remove(id);
+        }
+    }
+
+    syncSelectionVisuals();
+    emit selectionChanged();
+}
+
 bool CadCanvasView::commitNewShape(const std::shared_ptr<Core::Shape>& shape)
 {
     if (m_document == nullptr || shape == nullptr)
@@ -135,7 +202,20 @@ bool CadCanvasView::commitNewShape(const std::shared_ptr<Core::Shape>& shape)
     }
 
     shape->setLayer(targetLayer);
-    m_document->addShape(shape);
+    if (shape->id().isEmpty())
+    {
+        shape->setId(m_document->generateNextShapeId());
+    }
+
+    if (m_history != nullptr)
+    {
+        m_history->executeCommand(std::make_unique<Commands::AddShapeCommand>(*m_document, shape));
+    }
+    else
+    {
+        m_document->addShape(shape);
+    }
+
     addShapeItem(shape);
     emit shapeCreated(shape);
     emit documentModified();
@@ -393,37 +473,83 @@ QRectF CadCanvasView::selectionBoundingRect() const
     return bounds;
 }
 
-bool CadCanvasView::applyTransformToSelection(const Core::Matrix3x3& matrix)
+bool CadCanvasView::applyTransformToSelection(const Core::Matrix3x3& matrix, const QString& label)
 {
     if (m_document == nullptr || !matrix.isFinite())
     {
         return false;
     }
 
-    const auto shapes = selectedShapes();
-    if (shapes.empty())
+    std::vector<std::shared_ptr<Core::Shape>> unlocked;
+    for (const std::shared_ptr<Core::Shape>& shape : selectedShapes())
+    {
+        if (shape != nullptr && !m_document->isLayerLocked(shape->layer()))
+        {
+            unlocked.push_back(shape);
+        }
+    }
+
+    if (unlocked.empty())
     {
         return false;
     }
 
-    bool anyTransformed = false;
-    for (const std::shared_ptr<Core::Shape>& shape : shapes)
+    if (m_history != nullptr)
     {
-        if (shape != nullptr && !m_document->isLayerLocked(shape->layer()))
+        m_history->executeCommand(
+            Commands::TransformShapeCommand::fromMatrix(*m_document, unlocked, matrix, label));
+    }
+    else
+    {
+        for (const std::shared_ptr<Core::Shape>& shape : unlocked)
         {
             shape->transform(matrix);
-            syncShapeItem(shape->id());
-            anyTransformed = true;
+        }
+        m_document->setDirty(true);
+    }
+
+    for (const std::shared_ptr<Core::Shape>& shape : unlocked)
+    {
+        syncShapeItem(shape->id());
+    }
+
+    invalidateOverlay();
+    emit documentModified();
+    return true;
+}
+
+void CadCanvasView::recordInteractiveTransform(
+    const std::vector<std::pair<std::shared_ptr<Core::Shape>, std::shared_ptr<Core::Shape>>>& beforeSnapshots,
+    const QString& label)
+{
+    if (m_document == nullptr || beforeSnapshots.empty())
+    {
+        return;
+    }
+
+    if (m_history != nullptr)
+    {
+        std::vector<Commands::TransformShapeCommand::Entry> entries;
+        entries.reserve(beforeSnapshots.size());
+        for (const auto& pair : beforeSnapshots)
+        {
+            if (pair.first != nullptr && pair.second != nullptr)
+            {
+                Commands::TransformShapeCommand::Entry entry;
+                entry.target = pair.first;
+                entry.beforeState = pair.second;
+                entry.afterState = pair.first->clone();
+                entries.push_back(std::move(entry));
+            }
+        }
+        if (!entries.empty())
+        {
+            m_history->pushExecutedCommand(
+                std::make_unique<Commands::TransformShapeCommand>(*m_document, std::move(entries), label));
         }
     }
 
-    if (anyTransformed)
-    {
-        m_document->setDirty(true);
-        invalidateOverlay();
-        emit documentModified();
-    }
-    return anyTransformed;
+    notifyDocumentModified();
 }
 
 int CadCanvasView::deleteSelectedShapes()
@@ -433,29 +559,42 @@ int CadCanvasView::deleteSelectedShapes()
         return 0;
     }
 
-    const QStringList idsToRemove = selectedShapeIds();
-    int removedCount = 0;
-    for (const QString& id : idsToRemove)
+    std::vector<std::shared_ptr<Core::Shape>> toDelete;
+    for (const std::shared_ptr<Core::Shape>& shape : selectedShapes())
     {
-        auto shape = m_document->findShape(id);
-        if (shape != nullptr && m_document->isLayerLocked(shape->layer()))
+        if (shape != nullptr && !m_document->isLayerLocked(shape->layer()))
         {
-            continue;
-        }
-        if (m_document->removeShape(id))
-        {
-            removeShapeItem(id);
-            ++removedCount;
+            toDelete.push_back(shape);
         }
     }
 
-    if (removedCount > 0)
+    if (toDelete.empty())
     {
-        emit selectionChanged();
-        emit documentModified();
-        emitStatusMessage(QString("Deleted %1 shape(s).").arg(removedCount));
-        invalidateOverlay();
+        return 0;
     }
+
+    if (m_history != nullptr)
+    {
+        m_history->executeCommand(std::make_unique<Commands::DeleteShapeCommand>(*m_document, toDelete));
+    }
+    else
+    {
+        for (const std::shared_ptr<Core::Shape>& shape : toDelete)
+        {
+            m_document->removeShape(shape->id());
+        }
+    }
+
+    for (const std::shared_ptr<Core::Shape>& shape : toDelete)
+    {
+        removeShapeItem(shape->id());
+    }
+
+    const int removedCount = static_cast<int>(toDelete.size());
+    emit selectionChanged();
+    emit documentModified();
+    emitStatusMessage(QString("Deleted %1 shape(s).").arg(removedCount));
+    invalidateOverlay();
     return removedCount;
 }
 
@@ -467,23 +606,42 @@ void CadCanvasView::applyStyleToSelection(const Core::ShapeStyle& style)
         return;
     }
 
-    bool modified = false;
+    std::vector<Commands::ModifyStyleCommand::Entry> entries;
     for (const std::shared_ptr<Core::Shape>& shape : selectedShapes())
     {
         if (shape != nullptr && !m_document->isLayerLocked(shape->layer()))
         {
-            shape->setStyle(style);
-            syncShapeItem(shape->id());
-            modified = true;
+            Commands::ModifyStyleCommand::Entry e;
+            e.target = shape;
+            e.oldStyle = shape->style();
+            e.newStyle = style;
+            e.oldLayer = shape->layer();
+            e.newLayer = shape->layer();
+            entries.push_back(std::move(e));
         }
     }
 
-    if (modified)
+    if (entries.empty())
     {
-        m_document->setDirty(true);
-        emit documentModified();
-        invalidateOverlay();
+        return;
     }
+
+    if (m_history != nullptr)
+    {
+        m_history->executeCommand(
+            std::make_unique<Commands::ModifyStyleCommand>(*m_document, std::move(entries), "Change Style"));
+    }
+    else
+    {
+        for (const auto& e : entries)
+        {
+            e.target->setStyle(style);
+        }
+        m_document->setDirty(true);
+    }
+
+    syncSelectedShapeItems();
+    emit documentModified();
 }
 
 void CadCanvasView::moveSelectionToLayer(const QString& layerName)
@@ -493,22 +651,42 @@ void CadCanvasView::moveSelectionToLayer(const QString& layerName)
         return;
     }
 
-    bool modified = false;
+    std::vector<Commands::ModifyStyleCommand::Entry> entries;
     for (const std::shared_ptr<Core::Shape>& shape : selectedShapes())
     {
-        if (shape != nullptr && !m_document->isLayerLocked(shape->layer()))
+        if (shape != nullptr && !m_document->isLayerLocked(shape->layer()) && shape->layer() != layerName)
         {
-            shape->setLayer(layerName);
-            modified = true;
+            Commands::ModifyStyleCommand::Entry e;
+            e.target = shape;
+            e.oldStyle = shape->style();
+            e.newStyle = shape->style();
+            e.oldLayer = shape->layer();
+            e.newLayer = layerName;
+            entries.push_back(std::move(e));
         }
     }
 
-    if (modified)
+    if (entries.empty())
     {
-        m_document->setDirty(true);
-        refreshLayerVisibility();
-        emit documentModified();
+        return;
     }
+
+    if (m_history != nullptr)
+    {
+        m_history->executeCommand(
+            std::make_unique<Commands::ModifyStyleCommand>(*m_document, std::move(entries), "Change Layer"));
+    }
+    else
+    {
+        for (const auto& e : entries)
+        {
+            e.target->setLayer(layerName);
+        }
+        m_document->setDirty(true);
+    }
+
+    refreshLayerVisibility();
+    emit documentModified();
 }
 
 void CadCanvasView::resetView()

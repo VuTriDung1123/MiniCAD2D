@@ -1,6 +1,8 @@
 #pragma once
 
+#include "Commands/HistoryManager.h"
 #include "Core/Document.h"
+#include "IO/ProjectManager.h"
 #include "UI/States/ICanvasState.h"
 
 #include <QHash>
@@ -25,39 +27,54 @@ class Workspace : public QMainWindow
     Q_OBJECT
 
 public:
-    explicit Workspace(QWidget* parent = nullptr);
+    explicit Workspace(IO::ProjectManager* projectManager = nullptr, QWidget* parent = nullptr);
     ~Workspace() override;
 
     void newDrawing();
+    bool openDrawing(const QString& filePath);
+    bool saveDrawing(bool saveAs = false);
+    bool confirmDiscardIfDirty();
     void prepareForHide();
 
     Core::Document* document() const { return m_document.get(); }
     CadCanvasView* canvasView() const { return m_canvasView; }
+    Commands::HistoryManager* historyManager() const { return m_history.get(); }
 
 public slots:
     void setToolMode(ToolMode mode);
     void executeCommand(const QString& rawCommand);
     void appendConsoleLog(const QString& message);
+    void performUndo();
+    void performRedo();
+    void openDrawingDialog();
 
 signals:
     void requestBackToDashboard();
+    void documentTitleChanged(const QString& title);
 
 private slots:
     void updateCursorCoordinates(const QPointF& scenePos);
     void updateZoomIndicator(double zoomFactor);
     void onCommandEntered();
     void syncInspectorPanels();
+    void updateHistoryActions();
+    void onBackToDashboardClicked();
 
 private:
     void setupUI();
     void setupDarkTheme();
+    void notifyTitleChanged();
 
+    IO::ProjectManager* m_projectManager = nullptr;
     std::unique_ptr<Core::Document> m_document;
+    std::unique_ptr<Commands::HistoryManager> m_history;
     CadCanvasView* m_canvasView = nullptr;
 
     QToolBar* m_topToolBar = nullptr;
     QActionGroup* m_toolActionGroup = nullptr;
     QHash<ToolMode, QAction*> m_toolActions;
+    QAction* m_undoAction = nullptr;
+    QAction* m_redoAction = nullptr;
 
     QDockWidget* m_leftSidebar = nullptr;
     LayersPanel* m_layersPanel = nullptr;

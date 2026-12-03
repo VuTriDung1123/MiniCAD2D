@@ -153,7 +153,7 @@ void TransformState::onMouseRelease(CadCanvasView* view,
 
     if (m_didModify)
     {
-        view->notifyDocumentModified();
+        view->recordInteractiveTransform(m_snapshots, toolModeToString(m_mode));
     }
 
     m_isDragging = false;
