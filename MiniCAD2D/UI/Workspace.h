@@ -1,9 +1,12 @@
 #pragma once
 
 #include "Core/Document.h"
+#include "UI/States/ICanvasState.h"
 
+#include <QHash>
 #include <QMainWindow>
 #include <QPointF>
+#include <QString>
 #include <memory>
 
 class CadCanvasView;
@@ -12,6 +15,7 @@ class QActionGroup;
 class QDockWidget;
 class QLabel;
 class QLineEdit;
+class QPlainTextEdit;
 class QToolBar;
 
 class Workspace : public QMainWindow
@@ -28,12 +32,18 @@ public:
     Core::Document* document() const { return m_document.get(); }
     CadCanvasView* canvasView() const { return m_canvasView; }
 
+public slots:
+    void setToolMode(ToolMode mode);
+    void executeCommand(const QString& rawCommand);
+    void appendConsoleLog(const QString& message);
+
 signals:
     void requestBackToDashboard();
 
 private slots:
     void updateCursorCoordinates(const QPointF& scenePos);
     void updateZoomIndicator(double zoomFactor);
+    void onCommandEntered();
 
 private:
     void setupUI();
@@ -44,10 +54,11 @@ private:
 
     QToolBar* m_topToolBar = nullptr;
     QActionGroup* m_toolActionGroup = nullptr;
-    QAction* m_selectAction = nullptr;
+    QHash<ToolMode, QAction*> m_toolActions;
 
     QDockWidget* m_leftSidebar = nullptr;
     QDockWidget* m_bottomConsole = nullptr;
+    QPlainTextEdit* m_cmdLog = nullptr;
     QLineEdit* m_cmdInput = nullptr;
 
     QLabel* m_toolStatusLabel = nullptr;

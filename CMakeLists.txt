@@ -42,6 +42,17 @@ set(UI_SOURCES
     MiniCAD2D/UI/ShapeGraphicsItem.cpp
     MiniCAD2D/UI/CadCanvasView.h
     MiniCAD2D/UI/CadCanvasView.cpp
+    MiniCAD2D/UI/States/ICanvasState.h
+    MiniCAD2D/UI/States/SelectState.h
+    MiniCAD2D/UI/States/SelectState.cpp
+    MiniCAD2D/UI/States/DrawLineState.h
+    MiniCAD2D/UI/States/DrawLineState.cpp
+    MiniCAD2D/UI/States/DrawRectState.h
+    MiniCAD2D/UI/States/DrawRectState.cpp
+    MiniCAD2D/UI/States/DrawCircleState.h
+    MiniCAD2D/UI/States/DrawCircleState.cpp
+    MiniCAD2D/UI/States/DrawPolygonState.h
+    MiniCAD2D/UI/States/DrawPolygonState.cpp
 )
 
 add_executable(MiniCAD2D WIN32

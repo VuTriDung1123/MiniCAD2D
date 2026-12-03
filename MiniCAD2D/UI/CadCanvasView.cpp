@@ -1,5 +1,6 @@
 #include "UI/CadCanvasView.h"
 #include "UI/ShapeGraphicsItem.h"
+#include "UI/States/SelectState.h"
 
 #include <QGraphicsScene>
 #include <QKeyEvent>
@@ -9,13 +10,13 @@
 #include <QWheelEvent>
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace
 {
 
 double computeAdaptiveGridStep(double zoomFactor)
 {
-    // Keep minor grid spacing roughly between 16px and 40px on screen
     const double targetSceneSpacing = 24.0 / std::max(zoomFactor, 1e-6);
     const double magnitude = std::pow(10.0, std::floor(std::log10(targetSceneSpacing)));
     const double normalized = targetSceneSpacing / magnitude;
@@ -48,21 +49,56 @@ CadCanvasView::CadCanvasView(QWidget* parent)
     setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     setRenderHint(QPainter::Antialiasing, true);
-    setViewportUpdateMode(QGraphicsView::SmartViewportUpdate);
+    setViewportUpdateMode(QGraphicsView::FullViewportUpdate);
     setTransformationAnchor(QGraphicsView::AnchorUnderMouse);
     setResizeAnchor(QGraphicsView::AnchorViewCenter);
     setMouseTracking(true);
     setFocusPolicy(Qt::StrongFocus);
     setDragMode(QGraphicsView::NoDrag);
-    setCursor(Qt::CrossCursor);
 
+    setState(std::make_unique<SelectState>());
     centerOn(0.0, 0.0);
+}
+
+CadCanvasView::~CadCanvasView()
+{
+    if (m_state != nullptr)
+    {
+        m_state->onExit(this);
+    }
 }
 
 void CadCanvasView::setDocument(Core::Document* document)
 {
     m_document = document;
     rebuildFromDocument();
+}
+
+void CadCanvasView::setState(std::unique_ptr<ICanvasState> state)
+{
+    if (m_state != nullptr)
+    {
+        m_state->onExit(this);
+    }
+    m_state = std::move(state);
+    if (m_state != nullptr)
+    {
+        m_state->onEnter(this);
+    }
+    invalidateOverlay();
+}
+
+ToolMode CadCanvasView::currentToolMode() const
+{
+    return m_state != nullptr ? m_state->toolMode() : ToolMode::Select;
+}
+
+void CadCanvasView::cancelCurrentState()
+{
+    if (m_state != nullptr)
+    {
+        m_state->cancel(this);
+    }
 }
 
 void CadCanvasView::rebuildFromDocument()
@@ -79,6 +115,29 @@ void CadCanvasView::rebuildFromDocument()
     {
         addShapeItem(shape);
     }
+}
+
+bool CadCanvasView::commitNewShape(const std::shared_ptr<Core::Shape>& shape)
+{
+    if (m_document == nullptr || shape == nullptr)
+    {
+        return false;
+    }
+
+    const QString targetLayer = shape->layer().isEmpty() ? m_document->activeLayerName() : shape->layer();
+    if (m_document->isLayerLocked(targetLayer))
+    {
+        emitStatusMessage(QString("Cannot draw on locked layer '%1'.").arg(targetLayer));
+        return false;
+    }
+
+    shape->setLayer(targetLayer);
+    m_document->addShape(shape);
+    addShapeItem(shape);
+    emit shapeCreated(shape);
+    emitStatusMessage(QString("Created %1 (%2) on layer '%3'.")
+                          .arg(shape->typeName(), shape->id(), shape->layer()));
+    return true;
 }
 
 ShapeGraphicsItem* CadCanvasView::addShapeItem(const std::shared_ptr<Core::Shape>& shape)
@@ -153,6 +212,24 @@ double CadCanvasView::currentZoom() const
     return transform().m11();
 }
 
+double CadCanvasView::pickToleranceInScene() const
+{
+    return 8.0 / std::max(currentZoom(), 1e-6);
+}
+
+void CadCanvasView::invalidateOverlay()
+{
+    if (viewport() != nullptr)
+    {
+        viewport()->update();
+    }
+}
+
+void CadCanvasView::emitStatusMessage(const QString& message)
+{
+    emit statusMessage(message);
+}
+
 void CadCanvasView::drawBackground(QPainter* painter, const QRectF& rect)
 {
     painter->fillRect(rect, QColor("#1E2832"));
@@ -161,7 +238,6 @@ void CadCanvasView::drawBackground(QPainter* painter, const QRectF& rect)
     const double minorStep = computeAdaptiveGridStep(zoom);
     const double majorStep = minorStep * 5.0;
 
-    // Guard line count against extreme aspect ratios
     const double widthLines = rect.width() / minorStep;
     const double heightLines = rect.height() / minorStep;
     if (widthLines > 2000.0 || heightLines > 2000.0)
@@ -182,7 +258,6 @@ void CadCanvasView::drawBackground(QPainter* painter, const QRectF& rect)
     majorPen.setWidthF(1.0);
     majorPen.setCosmetic(true);
 
-    // Draw minor grid lines
     painter->setPen(minorPen);
     for (double x = left; x <= right; x += minorStep)
     {
@@ -193,7 +268,6 @@ void CadCanvasView::drawBackground(QPainter* painter, const QRectF& rect)
         painter->drawLine(QPointF(rect.left(), y), QPointF(rect.right(), y));
     }
 
-    // Draw major grid lines
     const double majorLeft = std::floor(rect.left() / majorStep) * majorStep;
     const double majorTop = std::floor(rect.top() / majorStep) * majorStep;
 
@@ -207,7 +281,6 @@ void CadCanvasView::drawBackground(QPainter* painter, const QRectF& rect)
         painter->drawLine(QPointF(rect.left(), y), QPointF(rect.right(), y));
     }
 
-    // Draw X and Y origin axes
     if (rect.top() <= 0.0 && rect.bottom() >= 0.0)
     {
         QPen xAxisPen(QColor("#9E4B4B"));
@@ -223,6 +296,14 @@ void CadCanvasView::drawBackground(QPainter* painter, const QRectF& rect)
         yAxisPen.setCosmetic(true);
         painter->setPen(yAxisPen);
         painter->drawLine(QPointF(0.0, rect.top()), QPointF(0.0, rect.bottom()));
+    }
+}
+
+void CadCanvasView::drawForeground(QPainter* painter, const QRectF& /*rect*/)
+{
+    if (m_state != nullptr)
+    {
+        m_state->paintOverlay(painter, this);
     }
 }
 
@@ -261,6 +342,13 @@ void CadCanvasView::mousePressEvent(QMouseEvent* event)
         return;
     }
 
+    if (m_state != nullptr)
+    {
+        m_state->onMousePress(this, mapToScene(event->pos()), event->button(), event->modifiers());
+        event->accept();
+        return;
+    }
+
     QGraphicsView::mousePressEvent(event);
 }
 
@@ -279,7 +367,16 @@ void CadCanvasView::mouseMoveEvent(QMouseEvent* event)
         return;
     }
 
-    emit cursorScenePosChanged(mapToScene(event->pos()));
+    const QPointF scenePos = mapToScene(event->pos());
+    emit cursorScenePosChanged(scenePos);
+
+    if (m_state != nullptr)
+    {
+        m_state->onMouseMove(this, scenePos, event->modifiers());
+        event->accept();
+        return;
+    }
+
     QGraphicsView::mouseMoveEvent(event);
 }
 
@@ -293,7 +390,26 @@ void CadCanvasView::mouseReleaseEvent(QMouseEvent* event)
         return;
     }
 
+    if (m_state != nullptr)
+    {
+        m_state->onMouseRelease(this, mapToScene(event->pos()), event->button(), event->modifiers());
+        event->accept();
+        return;
+    }
+
     QGraphicsView::mouseReleaseEvent(event);
+}
+
+void CadCanvasView::mouseDoubleClickEvent(QMouseEvent* event)
+{
+    if (!m_isPanning && m_state != nullptr)
+    {
+        m_state->onMouseDoubleClick(this, mapToScene(event->pos()), event->button());
+        event->accept();
+        return;
+    }
+
+    QGraphicsView::mouseDoubleClickEvent(event);
 }
 
 void CadCanvasView::keyPressEvent(QKeyEvent* event)
@@ -303,10 +419,27 @@ void CadCanvasView::keyPressEvent(QKeyEvent* event)
         m_spacePressed = true;
         if (!m_isPanning)
         {
+            m_cursorBeforePan = cursor().shape();
             setCursor(Qt::OpenHandCursor);
         }
         event->accept();
         return;
+    }
+
+    if (event->key() == Qt::Key_Escape)
+    {
+        cancelCurrentState();
+        if (currentToolMode() != ToolMode::Select)
+        {
+            emit requestToolMode(ToolMode::Select);
+        }
+        event->accept();
+        return;
+    }
+
+    if (m_state != nullptr)
+    {
+        m_state->onKeyPress(this, event->key(), event->modifiers());
     }
 
     QGraphicsView::keyPressEvent(event);
@@ -319,7 +452,7 @@ void CadCanvasView::keyReleaseEvent(QKeyEvent* event)
         m_spacePressed = false;
         if (!m_isPanning)
         {
-            setCursor(Qt::CrossCursor);
+            setCursor(m_cursorBeforePan);
         }
         event->accept();
         return;
@@ -330,6 +463,10 @@ void CadCanvasView::keyReleaseEvent(QKeyEvent* event)
 
 void CadCanvasView::beginPan(const QPoint& screenPos)
 {
+    if (!m_spacePressed)
+    {
+        m_cursorBeforePan = cursor().shape();
+    }
     m_isPanning = true;
     m_lastPanPos = screenPos;
     setCursor(Qt::ClosedHandCursor);
@@ -338,5 +475,5 @@ void CadCanvasView::beginPan(const QPoint& screenPos)
 void CadCanvasView::endPan()
 {
     m_isPanning = false;
-    setCursor(m_spacePressed ? Qt::OpenHandCursor : Qt::CrossCursor);
+    setCursor(m_spacePressed ? Qt::OpenHandCursor : m_cursorBeforePan);
 }

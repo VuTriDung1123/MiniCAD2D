@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" ToolsVersion="17.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|x64">
@@ -111,6 +111,11 @@
     <ClCompile Include="UI\Workspace.cpp" />
     <ClCompile Include="UI\ShapeGraphicsItem.cpp" />
     <ClCompile Include="UI\CadCanvasView.cpp" />
+    <ClCompile Include="UI\States\SelectState.cpp" />
+    <ClCompile Include="UI\States\DrawLineState.cpp" />
+    <ClCompile Include="UI\States\DrawRectState.cpp" />
+    <ClCompile Include="UI\States\DrawCircleState.cpp" />
+    <ClCompile Include="UI\States\DrawPolygonState.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Core\Matrix3x3.h" />
@@ -123,6 +128,12 @@
     <ClInclude Include="Core\Layer.h" />
     <ClInclude Include="Core\Document.h" />
     <ClInclude Include="UI\ShapeGraphicsItem.h" />
+    <ClInclude Include="UI\States\ICanvasState.h" />
+    <ClInclude Include="UI\States\SelectState.h" />
+    <ClInclude Include="UI\States\DrawLineState.h" />
+    <ClInclude Include="UI\States\DrawRectState.h" />
+    <ClInclude Include="UI\States\DrawCircleState.h" />
+    <ClInclude Include="UI\States\DrawPolygonState.h" />
   </ItemGroup>
   <ItemGroup>
     <QtMoc Include="UI\Dashboard.h" />

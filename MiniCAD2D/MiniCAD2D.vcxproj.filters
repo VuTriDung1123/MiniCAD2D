@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
     <Filter Include="Source Files">
@@ -20,6 +20,12 @@
     </Filter>
     <Filter Include="Header Files\UI">
       <UniqueIdentifier>{3A4C5D6E-7F80-41A2-B3C4-D5E6F7A8B9C0}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\UI\States">
+      <UniqueIdentifier>{12A4B6C8-D0E2-4F46-8A0C-2E4F6A8B0C1D}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Header Files\UI\States">
+      <UniqueIdentifier>{23B5C7D9-E1F3-4057-9B1D-3F507B9C1D2E}</UniqueIdentifier>
     </Filter>
   </ItemGroup>
   <ItemGroup>
@@ -68,6 +74,21 @@
     <ClCompile Include="UI\CadCanvasView.cpp">
       <Filter>Source Files\UI</Filter>
     </ClCompile>
+    <ClCompile Include="UI\States\SelectState.cpp">
+      <Filter>Source Files\UI\States</Filter>
+    </ClCompile>
+    <ClCompile Include="UI\States\DrawLineState.cpp">
+      <Filter>Source Files\UI\States</Filter>
+    </ClCompile>
+    <ClCompile Include="UI\States\DrawRectState.cpp">
+      <Filter>Source Files\UI\States</Filter>
+    </ClCompile>
+    <ClCompile Include="UI\States\DrawCircleState.cpp">
+      <Filter>Source Files\UI\States</Filter>
+    </ClCompile>
+    <ClCompile Include="UI\States\DrawPolygonState.cpp">
+      <Filter>Source Files\UI\States</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Core\Matrix3x3.h">
@@ -99,6 +120,24 @@
     </ClInclude>
     <ClInclude Include="UI\ShapeGraphicsItem.h">
       <Filter>Header Files\UI</Filter>
+    </ClInclude>
+    <ClInclude Include="UI\States\ICanvasState.h">
+      <Filter>Header Files\UI\States</Filter>
+    </ClInclude>
+    <ClInclude Include="UI\States\SelectState.h">
+      <Filter>Header Files\UI\States</Filter>
+    </ClInclude>
+    <ClInclude Include="UI\States\DrawLineState.h">
+      <Filter>Header Files\UI\States</Filter>
+    </ClInclude>
+    <ClInclude Include="UI\States\DrawRectState.h">
+      <Filter>Header Files\UI\States</Filter>
+    </ClInclude>
+    <ClInclude Include="UI\States\DrawCircleState.h">
+      <Filter>Header Files\UI\States</Filter>
+    </ClInclude>
+    <ClInclude Include="UI\States\DrawPolygonState.h">
+      <Filter>Header Files\UI\States</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
