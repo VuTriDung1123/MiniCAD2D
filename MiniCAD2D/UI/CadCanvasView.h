@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Core/Document.h"
+#include "Core/Matrix3x3.h"
 #include "Core/Shape.h"
 #include "UI/States/ICanvasState.h"
 
@@ -8,8 +9,12 @@
 #include <QHash>
 #include <QPoint>
 #include <QPointF>
+#include <QRectF>
+#include <QSet>
 #include <QString>
+#include <QStringList>
 #include <memory>
+#include <vector>
 
 class QGraphicsScene;
 class ShapeGraphicsItem;
@@ -44,7 +49,28 @@ public:
     ShapeGraphicsItem* addShapeItem(const std::shared_ptr<Core::Shape>& shape);
     bool removeShapeItem(const QString& shapeId);
     ShapeGraphicsItem* findShapeItem(const QString& shapeId) const;
+    void syncShapeItem(const QString& shapeId);
+    void syncSelectedShapeItems();
     void refreshLayerVisibility();
+
+    // Selection & Hit-testing (FR-08)
+    std::shared_ptr<Core::Shape> hitTestShape(const QPointF& scenePos) const;
+    std::vector<std::shared_ptr<Core::Shape>> shapesInRect(const QRectF& sceneRect) const;
+    std::vector<std::shared_ptr<Core::Shape>> selectedShapes() const;
+    QStringList selectedShapeIds() const;
+    bool hasSelection() const { return !m_selectedIds.isEmpty(); }
+    bool isShapeSelected(const QString& shapeId) const { return m_selectedIds.contains(shapeId); }
+    void clearSelection();
+    void selectShape(const QString& shapeId, bool additive = false);
+    void toggleShapeSelection(const QString& shapeId);
+    void setSelectedShapeIds(const QStringList& ids);
+    QRectF selectionBoundingRect() const;
+
+    // Editing & Transformations (FR-09 .. FR-12, FR-15)
+    bool applyTransformToSelection(const Core::Matrix3x3& matrix);
+    int deleteSelectedShapes();
+    void applyStyleToSelection(const Core::ShapeStyle& style);
+    void moveSelectionToLayer(const QString& layerName);
 
     // Viewport & overlay helpers
     void resetView();
@@ -52,11 +78,14 @@ public:
     double pickToleranceInScene() const;
     void invalidateOverlay();
     void emitStatusMessage(const QString& message);
+    void notifyDocumentModified();
 
 signals:
     void cursorScenePosChanged(const QPointF& scenePos);
     void zoomChanged(double zoomFactor);
     void shapeCreated(const std::shared_ptr<Core::Shape>& shape);
+    void selectionChanged();
+    void documentModified();
     void statusMessage(const QString& message);
     void requestToolMode(ToolMode mode);
 
@@ -74,10 +103,12 @@ protected:
 private:
     void beginPan(const QPoint& screenPos);
     void endPan();
+    void syncSelectionVisuals();
 
     QGraphicsScene* m_scene = nullptr;
     Core::Document* m_document = nullptr;
     QHash<QString, ShapeGraphicsItem*> m_shapeItems;
+    QSet<QString> m_selectedIds;
 
     std::unique_ptr<ICanvasState> m_state;
     Core::ShapeStyle m_activeStyle;

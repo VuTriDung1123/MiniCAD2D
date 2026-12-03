@@ -109,9 +109,12 @@
     <ClCompile Include="UI\Dashboard.cpp" />
     <ClCompile Include="UI\MainWindow.cpp" />
     <ClCompile Include="UI\Workspace.cpp" />
+    <ClCompile Include="UI\PropertiesPanel.cpp" />
+    <ClCompile Include="UI\LayersPanel.cpp" />
     <ClCompile Include="UI\ShapeGraphicsItem.cpp" />
     <ClCompile Include="UI\CadCanvasView.cpp" />
     <ClCompile Include="UI\States\SelectState.cpp" />
+    <ClCompile Include="UI\States\TransformState.cpp" />
     <ClCompile Include="UI\States\DrawLineState.cpp" />
     <ClCompile Include="UI\States\DrawRectState.cpp" />
     <ClCompile Include="UI\States\DrawCircleState.cpp" />
@@ -130,6 +133,7 @@
     <ClInclude Include="UI\ShapeGraphicsItem.h" />
     <ClInclude Include="UI\States\ICanvasState.h" />
     <ClInclude Include="UI\States\SelectState.h" />
+    <ClInclude Include="UI\States\TransformState.h" />
     <ClInclude Include="UI\States\DrawLineState.h" />
     <ClInclude Include="UI\States\DrawRectState.h" />
     <ClInclude Include="UI\States\DrawCircleState.h" />
@@ -139,6 +143,8 @@
     <QtMoc Include="UI\Dashboard.h" />
     <QtMoc Include="UI\MainWindow.h" />
     <QtMoc Include="UI\Workspace.h" />
+    <QtMoc Include="UI\PropertiesPanel.h" />
+    <QtMoc Include="UI\LayersPanel.h" />
     <QtMoc Include="UI\CadCanvasView.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

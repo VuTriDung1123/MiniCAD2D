@@ -81,6 +81,18 @@ std::shared_ptr<Shape> Circle::clone() const
     return copy;
 }
 
+bool Circle::copyGeometryFrom(const Shape& other)
+{
+    if (other.type() != ShapeType::Circle)
+    {
+        return false;
+    }
+    const auto& src = static_cast<const Circle&>(other);
+    m_center = src.m_center;
+    m_radius = src.m_radius;
+    return true;
+}
+
 QJsonObject Circle::toJson() const
 {
     QJsonObject geom;

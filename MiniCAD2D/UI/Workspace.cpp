@@ -1,13 +1,17 @@
 #include "UI/Workspace.h"
 #include "Core/Circle.h"
 #include "Core/Line.h"
+#include "Core/Matrix3x3.h"
 #include "Core/Rectangle.h"
 #include "UI/CadCanvasView.h"
+#include "UI/LayersPanel.h"
+#include "UI/PropertiesPanel.h"
 #include "UI/States/DrawCircleState.h"
 #include "UI/States/DrawLineState.h"
 #include "UI/States/DrawPolygonState.h"
 #include "UI/States/DrawRectState.h"
 #include "UI/States/SelectState.h"
+#include "UI/States/TransformState.h"
 
 #include <QAction>
 #include <QActionGroup>
@@ -48,6 +52,7 @@ Workspace::Workspace(QWidget* parent)
 
     setupUI();
     setupDarkTheme();
+    syncInspectorPanels();
     setToolMode(ToolMode::Select);
 }
 
@@ -70,6 +75,7 @@ void Workspace::newDrawing()
         m_cmdLog->clear();
         appendConsoleLog("New drawing initialized. Type HELP for available commands.");
     }
+    syncInspectorPanels();
     setToolMode(ToolMode::Select);
     updateCursorCoordinates(QPointF(0.0, 0.0));
 }
@@ -120,10 +126,12 @@ void Workspace::setToolMode(ToolMode mode)
     case ToolMode::Polygon:
         m_canvasView->setState(std::make_unique<DrawPolygonState>());
         break;
-    case ToolMode::Select:
     case ToolMode::Move:
     case ToolMode::Rotate:
     case ToolMode::Scale:
+        m_canvasView->setState(std::make_unique<TransformState>(mode));
+        break;
+    case ToolMode::Select:
         m_canvasView->setState(std::make_unique<SelectState>());
         break;
     }
@@ -139,7 +147,6 @@ void Workspace::executeCommand(const QString& rawCommand)
 
     appendConsoleLog("> " + trimmed);
 
-    // Split by whitespace or commas so both "LINE 0 0 100 50" and "LINE 0,0 100,50" work
     const QStringList tokens = trimmed.split(QRegularExpression("[\\s,]+"), Qt::SkipEmptyParts);
     if (tokens.isEmpty())
     {
@@ -223,19 +230,88 @@ void Workspace::executeCommand(const QString& rawCommand)
 
     if (cmd == "M" || cmd == "MOVE")
     {
+        if (tokens.size() == 3)
+        {
+            double dx = 0.0, dy = 0.0;
+            if (parseDoubleArg(tokens[1], dx) && parseDoubleArg(tokens[2], dy))
+            {
+                if (!m_canvasView->applyTransformToSelection(Core::Matrix3x3::translation(dx, dy)))
+                {
+                    appendConsoleLog("No unlocked shapes selected to move.");
+                }
+                else
+                {
+                    appendConsoleLog(QString("Moved selection by (%1, %2).").arg(dx).arg(dy));
+                }
+                return;
+            }
+            appendConsoleLog("Usage: MOVE dx dy");
+            return;
+        }
         setToolMode(ToolMode::Move);
         return;
     }
 
     if (cmd == "RO" || cmd == "ROTATE")
     {
+        if (tokens.size() == 2)
+        {
+            double angle = 0.0;
+            if (parseDoubleArg(tokens[1], angle))
+            {
+                if (!m_canvasView->hasSelection())
+                {
+                    appendConsoleLog("No shapes selected to rotate.");
+                    return;
+                }
+                const QPointF pivot = m_canvasView->selectionBoundingRect().center();
+                if (m_canvasView->applyTransformToSelection(Core::Matrix3x3::rotationAround(pivot, angle)))
+                {
+                    appendConsoleLog(QString("Rotated selection by %1 deg.").arg(angle));
+                }
+                return;
+            }
+            appendConsoleLog("Usage: ROTATE angleDegrees");
+            return;
+        }
         setToolMode(ToolMode::Rotate);
         return;
     }
 
     if (cmd == "SC" || cmd == "SCALE")
     {
+        if (tokens.size() == 2 || tokens.size() == 3)
+        {
+            double sx = 1.0, sy = 1.0;
+            const bool okX = parseDoubleArg(tokens[1], sx);
+            const bool okY = (tokens.size() == 3) ? parseDoubleArg(tokens[2], sy) : (sy = sx, true);
+            if (okX && okY && std::abs(sx) >= 0.05 && std::abs(sy) >= 0.05)
+            {
+                if (!m_canvasView->hasSelection())
+                {
+                    appendConsoleLog("No shapes selected to scale.");
+                    return;
+                }
+                const QPointF pivot = m_canvasView->selectionBoundingRect().center();
+                if (m_canvasView->applyTransformToSelection(Core::Matrix3x3::scalingAround(pivot, sx, sy)))
+                {
+                    appendConsoleLog(QString("Scaled selection by (%1, %2).").arg(sx).arg(sy));
+                }
+                return;
+            }
+            appendConsoleLog("Usage: SCALE sx [sy] (|s| >= 0.05)");
+            return;
+        }
         setToolMode(ToolMode::Scale);
+        return;
+    }
+
+    if (cmd == "DEL" || cmd == "DELETE")
+    {
+        if (m_canvasView->deleteSelectedShapes() == 0)
+        {
+            appendConsoleLog("No unlocked shapes selected to delete.");
+        }
         return;
     }
 
@@ -262,7 +338,8 @@ void Workspace::executeCommand(const QString& rawCommand)
     {
         appendConsoleLog(
             "Commands: S/SELECT | L/LINE [x1 y1 x2 y2] | R/RECT [x1 y1 x2 y2] | "
-            "C/CIRCLE [cx cy r] | P/POLYGON | M/MOVE | RO/ROTATE | SC/SCALE | Z/RESET | CLEAR");
+            "C/CIRCLE [cx cy r] | P/POLYGON | M/MOVE [dx dy] | RO/ROTATE [deg] | "
+            "SC/SCALE [sx [sy]] | DEL/DELETE | Z/RESET | CLEAR");
         return;
     }
 
@@ -308,6 +385,22 @@ void Workspace::onCommandEntered()
     executeCommand(text);
 }
 
+void Workspace::syncInspectorPanels()
+{
+    if (m_layersPanel != nullptr)
+    {
+        m_layersPanel->refresh();
+    }
+    if (m_propertiesPanel != nullptr && m_canvasView != nullptr && m_document != nullptr)
+    {
+        m_propertiesPanel->refreshLayers(m_document.get());
+        m_propertiesPanel->syncFromSelection(
+            m_canvasView->selectedShapes(),
+            m_canvasView->activeStyle(),
+            m_document->activeLayerName());
+    }
+}
+
 void Workspace::setupUI()
 {
     // 1. CENTRAL CANVAS
@@ -323,16 +416,65 @@ void Workspace::setupUI()
             this, &Workspace::appendConsoleLog);
     connect(m_canvasView, &CadCanvasView::requestToolMode,
             this, &Workspace::setToolMode);
+    connect(m_canvasView, &CadCanvasView::selectionChanged,
+            this, &Workspace::syncInspectorPanels);
 
-    // 2. LEFT SIDEBAR (Layers & Properties)
+    // 2. LEFT SIDEBAR (LayersPanel + PropertiesPanel)
     m_leftSidebar = new QDockWidget("Inspector", this);
     m_leftSidebar->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
+    m_leftSidebar->setMinimumWidth(240);
 
     QTabWidget* tabWidget = new QTabWidget(m_leftSidebar);
-    tabWidget->addTab(new QLabel("Danh sach Layer...", tabWidget), "Layers");
-    tabWidget->addTab(new QLabel("Thuoc tinh Object...", tabWidget), "Properties");
+    m_layersPanel = new LayersPanel(tabWidget);
+    m_layersPanel->setDocument(m_document.get());
+
+    m_propertiesPanel = new PropertiesPanel(tabWidget);
+    m_propertiesPanel->refreshLayers(m_document.get());
+
+    tabWidget->addTab(m_propertiesPanel, "Properties");
+    tabWidget->addTab(m_layersPanel, "Layers");
     m_leftSidebar->setWidget(tabWidget);
     addDockWidget(Qt::LeftDockWidgetArea, m_leftSidebar);
+
+    connect(m_layersPanel, &LayersPanel::layersChanged, this, [this]() {
+        m_canvasView->refreshLayerVisibility();
+        m_propertiesPanel->refreshLayers(m_document.get());
+    });
+    connect(m_layersPanel, &LayersPanel::activeLayerChanged, this, [this](const QString& layerName) {
+        appendConsoleLog(QString("Active layer set to '%1'.").arg(layerName));
+        syncInspectorPanels();
+    });
+
+    connect(m_propertiesPanel, &PropertiesPanel::styleChanged,
+            m_canvasView, &CadCanvasView::applyStyleToSelection);
+    connect(m_propertiesPanel, &PropertiesPanel::layerAssignmentRequested,
+            m_canvasView, &CadCanvasView::moveSelectionToLayer);
+    connect(m_propertiesPanel, &PropertiesPanel::moveRequested, this, [this](double dx, double dy) {
+        if (m_canvasView->applyTransformToSelection(Core::Matrix3x3::translation(dx, dy)))
+        {
+            appendConsoleLog(QString("Moved selection by (%1, %2).").arg(dx).arg(dy));
+        }
+    });
+    connect(m_propertiesPanel, &PropertiesPanel::rotateRequested, this, [this](double angleDeg) {
+        if (m_canvasView->hasSelection())
+        {
+            const QPointF pivot = m_canvasView->selectionBoundingRect().center();
+            if (m_canvasView->applyTransformToSelection(Core::Matrix3x3::rotationAround(pivot, angleDeg)))
+            {
+                appendConsoleLog(QString("Rotated selection by %1 deg.").arg(angleDeg));
+            }
+        }
+    });
+    connect(m_propertiesPanel, &PropertiesPanel::scaleRequested, this, [this](double sx, double sy) {
+        if (m_canvasView->hasSelection())
+        {
+            const QPointF pivot = m_canvasView->selectionBoundingRect().center();
+            if (m_canvasView->applyTransformToSelection(Core::Matrix3x3::scalingAround(pivot, sx, sy)))
+            {
+                appendConsoleLog(QString("Scaled selection by (%1, %2).").arg(sx).arg(sy));
+            }
+        }
+    });
 
     // 3. BOTTOM COMMAND LINE (History Log + Input)
     m_bottomConsole = new QDockWidget("Command Line", this);
@@ -351,7 +493,7 @@ void Workspace::setupUI()
     m_cmdLog->setPlaceholderText("Command history...");
 
     m_cmdInput = new QLineEdit(consoleContainer);
-    m_cmdInput->setPlaceholderText("Type a command (e.g. L, R, C, P, LINE 0 0 100 100, HELP)...");
+    m_cmdInput->setPlaceholderText("Type a command (e.g. L, R, C, P, MOVE 10 20, ROTATE 45, SCALE 1.5, HELP)...");
     connect(m_cmdInput, &QLineEdit::returnPressed, this, &Workspace::onCommandEntered);
 
     consoleLayout->addWidget(m_cmdLog);
@@ -392,6 +534,9 @@ void Workspace::setupUI()
     addToolAction(ToolMode::Rotate, "Rotate");
     addToolAction(ToolMode::Scale, "Scale");
 
+    QAction* deleteAction = m_topToolBar->addAction("Delete");
+    connect(deleteAction, &QAction::triggered, m_canvasView, &CadCanvasView::deleteSelectedShapes);
+
     m_topToolBar->addSeparator();
     QAction* resetViewAction = m_topToolBar->addAction("Reset View");
     connect(resetViewAction, &QAction::triggered, m_canvasView, &CadCanvasView::resetView);
@@ -427,7 +572,15 @@ void Workspace::setupDarkTheme()
         QTabWidget::pane { border: 1px solid #3B4B5C; background: #2D3A48; }
         QTabBar::tab { background: #222C37; color: #8C99A6; padding: 8px 12px; }
         QTabBar::tab:selected { background: #2D3A48; color: #FFFFFF; }
-        QLabel { color: #D3D8DE; padding: 4px 8px; }
+        QGroupBox { color: #D3D8DE; border: 1px solid #3B4B5C; border-radius: 4px; margin-top: 8px; padding-top: 6px; }
+        QGroupBox::title { subcontrol-origin: margin; left: 8px; padding: 0 4px; }
+        QPushButton { background-color: #3B4B5C; color: #FFFFFF; border: 1px solid #5C6A79; padding: 5px 8px; border-radius: 3px; }
+        QPushButton:hover { background-color: #4A5D72; }
+        QPushButton:disabled { background-color: #26313D; color: #6E7B88; border-color: #354352; }
+        QDoubleSpinBox, QComboBox { background-color: #1E2832; color: #FFFFFF; border: 1px solid #3B4B5C; padding: 3px 6px; border-radius: 3px; }
+        QTableWidget { background-color: #1E2832; color: #FFFFFF; border: 1px solid #3B4B5C; selection-background-color: #3B7DDD; }
+        QHeaderView::section { background-color: #222C37; color: #D3D8DE; padding: 4px; border: none; }
+        QLabel { color: #D3D8DE; padding: 2px 4px; }
         QStatusBar { background-color: #192028; color: #D3D8DE; border-top: 1px solid #2D3A48; }
     )";
     setStyleSheet(style);

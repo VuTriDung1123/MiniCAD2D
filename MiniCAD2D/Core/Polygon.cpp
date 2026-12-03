@@ -110,6 +110,18 @@ std::shared_ptr<Shape> Polygon::clone() const
     return copy;
 }
 
+bool Polygon::copyGeometryFrom(const Shape& other)
+{
+    if (other.type() != ShapeType::Polygon)
+    {
+        return false;
+    }
+    const auto& src = static_cast<const Polygon&>(other);
+    m_points = src.m_points;
+    m_closed = src.m_closed;
+    return true;
+}
+
 QJsonObject Polygon::toJson() const
 {
     QJsonArray ptsArray;

@@ -66,6 +66,18 @@ std::shared_ptr<Shape> Line::clone() const
     return copy;
 }
 
+bool Line::copyGeometryFrom(const Shape& other)
+{
+    if (other.type() != ShapeType::Line)
+    {
+        return false;
+    }
+    const auto& src = static_cast<const Line&>(other);
+    m_start = src.m_start;
+    m_end = src.m_end;
+    return true;
+}
+
 QJsonObject Line::toJson() const
 {
     QJsonObject geom;

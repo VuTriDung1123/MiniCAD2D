@@ -38,6 +38,10 @@ set(UI_SOURCES
     MiniCAD2D/UI/Dashboard.cpp
     MiniCAD2D/UI/Workspace.h
     MiniCAD2D/UI/Workspace.cpp
+    MiniCAD2D/UI/PropertiesPanel.h
+    MiniCAD2D/UI/PropertiesPanel.cpp
+    MiniCAD2D/UI/LayersPanel.h
+    MiniCAD2D/UI/LayersPanel.cpp
     MiniCAD2D/UI/ShapeGraphicsItem.h
     MiniCAD2D/UI/ShapeGraphicsItem.cpp
     MiniCAD2D/UI/CadCanvasView.h
@@ -45,6 +49,8 @@ set(UI_SOURCES
     MiniCAD2D/UI/States/ICanvasState.h
     MiniCAD2D/UI/States/SelectState.h
     MiniCAD2D/UI/States/SelectState.cpp
+    MiniCAD2D/UI/States/TransformState.h
+    MiniCAD2D/UI/States/TransformState.cpp
     MiniCAD2D/UI/States/DrawLineState.h
     MiniCAD2D/UI/States/DrawLineState.cpp
     MiniCAD2D/UI/States/DrawRectState.h

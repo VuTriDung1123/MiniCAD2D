@@ -92,6 +92,76 @@ bool Document::addLayer(const Layer& layer)
     return true;
 }
 
+bool Document::removeLayer(const QString& name)
+{
+    // Never remove default layer "0"
+    if (name == "0")
+    {
+        return false;
+    }
+
+    auto it = std::find_if(m_layers.begin(), m_layers.end(), [&name](const Layer& l) {
+        return l.name == name;
+    });
+    if (it == m_layers.end())
+    {
+        return false;
+    }
+
+    // Reassign any shapes on the removed layer to default layer "0"
+    for (const std::shared_ptr<Shape>& shape : m_shapes)
+    {
+        if (shape != nullptr && shape->layer() == name)
+        {
+            shape->setLayer("0");
+        }
+    }
+
+    m_layers.erase(it);
+    if (m_activeLayerName == name)
+    {
+        m_activeLayerName = "0";
+    }
+    m_dirty = true;
+    return true;
+}
+
+bool Document::setLayerVisible(const QString& name, bool visible)
+{
+    Layer* layer = findLayer(name);
+    if (layer == nullptr)
+    {
+        return false;
+    }
+    layer->visible = visible;
+    m_dirty = true;
+    return true;
+}
+
+bool Document::setLayerLocked(const QString& name, bool locked)
+{
+    Layer* layer = findLayer(name);
+    if (layer == nullptr)
+    {
+        return false;
+    }
+    layer->locked = locked;
+    m_dirty = true;
+    return true;
+}
+
+bool Document::setLayerColor(const QString& name, const QColor& color)
+{
+    Layer* layer = findLayer(name);
+    if (layer == nullptr || !color.isValid())
+    {
+        return false;
+    }
+    layer->color = color;
+    m_dirty = true;
+    return true;
+}
+
 Layer* Document::findLayer(const QString& name)
 {
     auto it = std::find_if(m_layers.begin(), m_layers.end(), [&name](const Layer& l) {

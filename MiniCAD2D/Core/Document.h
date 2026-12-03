@@ -37,6 +37,10 @@ public:
     // Layer management
     const std::vector<Layer>& layers() const { return m_layers; }
     bool addLayer(const Layer& layer);
+    bool removeLayer(const QString& name);
+    bool setLayerVisible(const QString& name, bool visible);
+    bool setLayerLocked(const QString& name, bool locked);
+    bool setLayerColor(const QString& name, const QColor& color);
     Layer* findLayer(const QString& name);
     const Layer* findLayer(const QString& name) const;
     bool isLayerVisible(const QString& name) const;

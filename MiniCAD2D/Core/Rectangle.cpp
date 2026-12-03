@@ -118,6 +118,17 @@ std::shared_ptr<Shape> Rectangle::clone() const
     return copy;
 }
 
+bool Rectangle::copyGeometryFrom(const Shape& other)
+{
+    if (other.type() != ShapeType::Rectangle)
+    {
+        return false;
+    }
+    const auto& src = static_cast<const Rectangle&>(other);
+    m_corners = src.m_corners;
+    return true;
+}
+
 QJsonObject Rectangle::toJson() const
 {
     QJsonArray cornersArray;

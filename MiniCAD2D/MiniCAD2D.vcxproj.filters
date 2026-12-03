@@ -68,6 +68,12 @@
     <ClCompile Include="UI\Workspace.cpp">
       <Filter>Source Files\UI</Filter>
     </ClCompile>
+    <ClCompile Include="UI\PropertiesPanel.cpp">
+      <Filter>Source Files\UI</Filter>
+    </ClCompile>
+    <ClCompile Include="UI\LayersPanel.cpp">
+      <Filter>Source Files\UI</Filter>
+    </ClCompile>
     <ClCompile Include="UI\ShapeGraphicsItem.cpp">
       <Filter>Source Files\UI</Filter>
     </ClCompile>
@@ -75,6 +81,9 @@
       <Filter>Source Files\UI</Filter>
     </ClCompile>
     <ClCompile Include="UI\States\SelectState.cpp">
+      <Filter>Source Files\UI\States</Filter>
+    </ClCompile>
+    <ClCompile Include="UI\States\TransformState.cpp">
       <Filter>Source Files\UI\States</Filter>
     </ClCompile>
     <ClCompile Include="UI\States\DrawLineState.cpp">
@@ -127,6 +136,9 @@
     <ClInclude Include="UI\States\SelectState.h">
       <Filter>Header Files\UI\States</Filter>
     </ClInclude>
+    <ClInclude Include="UI\States\TransformState.h">
+      <Filter>Header Files\UI\States</Filter>
+    </ClInclude>
     <ClInclude Include="UI\States\DrawLineState.h">
       <Filter>Header Files\UI\States</Filter>
     </ClInclude>
@@ -148,6 +160,12 @@
       <Filter>Header Files\UI</Filter>
     </QtMoc>
     <QtMoc Include="UI\Workspace.h">
+      <Filter>Header Files\UI</Filter>
+    </QtMoc>
+    <QtMoc Include="UI\PropertiesPanel.h">
+      <Filter>Header Files\UI</Filter>
+    </QtMoc>
+    <QtMoc Include="UI\LayersPanel.h">
       <Filter>Header Files\UI</Filter>
     </QtMoc>
     <QtMoc Include="UI\CadCanvasView.h">

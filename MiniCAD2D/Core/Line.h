@@ -30,6 +30,7 @@ public:
     QPointF center() const override;
     std::vector<QPointF> controlPoints() const override;
     std::shared_ptr<Shape> clone() const override;
+    bool copyGeometryFrom(const Shape& other) override;
     QJsonObject toJson() const override;
 
 private:

@@ -144,6 +144,27 @@ void testDocument()
     expect(doc.isDirty(), "Document marked dirty on add");
     expect(doc.removeShape("shp_001"), "Remove shape by ID");
     expect(doc.shapes().empty(), "Document empty after remove");
+
+    // Layer management & snapshot restore
+    Layer custom;
+    custom.name = "Walls";
+    expect(doc.addLayer(custom), "Add custom layer 'Walls'");
+    expect(!doc.addLayer(custom), "Reject duplicate layer name");
+    expect(!doc.removeLayer("0"), "Protect default layer '0' from removal");
+
+    auto rect = std::make_shared<Rectangle>(QPointF(0.0, 0.0), QPointF(10.0, 10.0));
+    rect->setLayer("Walls");
+    doc.addShape(rect);
+    expect(doc.setLayerLocked("Walls", true) && doc.isLayerLocked("Walls"), "Lock layer");
+    expect(doc.setLayerVisible("Walls", false) && !doc.isLayerVisible("Walls"), "Hide layer");
+    expect(doc.removeLayer("Walls"), "Remove custom layer");
+    expect(rect->layer() == "0", "Shapes on removed layer reassigned to '0'");
+
+    auto snapshot = rect->clone();
+    rect->rotate(33.0);
+    rect->scale(2.0, 3.0);
+    expect(rect->copyGeometryFrom(*snapshot), "Copy geometry from snapshot");
+    expect(approxEqual(rect->width(), 10.0, 1e-6), "Snapshot restore preserves exact width");
 }
 
 } // namespace

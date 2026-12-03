@@ -71,6 +71,7 @@ public:
     virtual QPointF center() const = 0;
     virtual std::vector<QPointF> controlPoints() const = 0;
     virtual std::shared_ptr<Shape> clone() const = 0;
+    virtual bool copyGeometryFrom(const Shape& other) = 0;
     virtual QJsonObject toJson() const = 0;
 
     // Convenience wrappers using Matrix3x3
