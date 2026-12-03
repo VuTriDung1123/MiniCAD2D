@@ -52,6 +52,7 @@ ui_*.h
 # ==========================
 # CMake (nếu sau này dùng)
 # ==========================
+build/
 CMakeFiles/
 CMakeCache.txt
 cmake_install.cmake

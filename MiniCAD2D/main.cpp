@@ -1,10 +1,10 @@
-#include "MiniCAD2D.h"
-#include <QtWidgets/QApplication>
+#include <QApplication>
+#include "UI/MainWindow.h"
 
-int main(int argc, char *argv[])
+int main(int argc, char* argv[])
 {
-    QApplication app(argc, argv);
-    MiniCAD2D window;
-    window.show();
-    return app.exec();
+    QApplication a(argc, argv);
+    MainWindow w;
+    w.show();
+    return a.exec();
 }
