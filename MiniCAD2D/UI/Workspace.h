@@ -1,15 +1,17 @@
 #pragma once
 
-#include <QMainWindow>
+#include "Core/Document.h"
 
+#include <QMainWindow>
+#include <QPointF>
+#include <memory>
+
+class CadCanvasView;
 class QAction;
 class QActionGroup;
 class QDockWidget;
-class QGraphicsScene;
-class QGraphicsView;
 class QLabel;
 class QLineEdit;
-class QTabWidget;
 class QToolBar;
 
 class Workspace : public QMainWindow
@@ -23,15 +25,22 @@ public:
     void newDrawing();
     void prepareForHide();
 
+    Core::Document* document() const { return m_document.get(); }
+    CadCanvasView* canvasView() const { return m_canvasView; }
+
 signals:
     void requestBackToDashboard();
+
+private slots:
+    void updateCursorCoordinates(const QPointF& scenePos);
+    void updateZoomIndicator(double zoomFactor);
 
 private:
     void setupUI();
     void setupDarkTheme();
 
-    QGraphicsScene* m_scene = nullptr;
-    QGraphicsView* m_view = nullptr;
+    std::unique_ptr<Core::Document> m_document;
+    CadCanvasView* m_canvasView = nullptr;
 
     QToolBar* m_topToolBar = nullptr;
     QActionGroup* m_toolActionGroup = nullptr;

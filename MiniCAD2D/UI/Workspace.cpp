@@ -1,18 +1,19 @@
 #include "UI/Workspace.h"
+#include "UI/CadCanvasView.h"
 
 #include <QAction>
 #include <QActionGroup>
 #include <QDockWidget>
-#include <QGraphicsScene>
-#include <QGraphicsView>
 #include <QLabel>
 #include <QLineEdit>
 #include <QStatusBar>
 #include <QTabWidget>
 #include <QToolBar>
+#include <cmath>
 
 Workspace::Workspace(QWidget* parent)
     : QMainWindow(parent)
+    , m_document(std::make_unique<Core::Document>())
 {
     // Treat embedded QMainWindow as a regular child widget inside MainWindow's QStackedWidget
     setWindowFlags(Qt::Widget);
@@ -25,9 +26,14 @@ Workspace::~Workspace() = default;
 
 void Workspace::newDrawing()
 {
-    if (m_scene != nullptr)
+    if (m_document != nullptr)
     {
-        m_scene->clear();
+        m_document->clear();
+    }
+    if (m_canvasView != nullptr)
+    {
+        m_canvasView->rebuildFromDocument();
+        m_canvasView->resetView();
     }
     if (m_selectAction != nullptr)
     {
@@ -37,19 +43,11 @@ void Workspace::newDrawing()
     {
         m_toolStatusLabel->setText("Tool: Select");
     }
-    if (m_coordStatusLabel != nullptr)
-    {
-        m_coordStatusLabel->setText("X: 0.00  Y: 0.00");
-    }
-    if (m_zoomStatusLabel != nullptr)
-    {
-        m_zoomStatusLabel->setText("Zoom: 100%");
-    }
+    updateCursorCoordinates(QPointF(0.0, 0.0));
 }
 
 void Workspace::prepareForHide()
 {
-    // Prevent floating dock widgets from lingering when navigating back to Dashboard
     if (m_leftSidebar != nullptr && m_leftSidebar->isFloating())
     {
         m_leftSidebar->setFloating(false);
@@ -60,17 +58,37 @@ void Workspace::prepareForHide()
     }
 }
 
+void Workspace::updateCursorCoordinates(const QPointF& scenePos)
+{
+    if (m_coordStatusLabel != nullptr)
+    {
+        m_coordStatusLabel->setText(
+            QString("X: %1  Y: %2")
+                .arg(scenePos.x(), 0, 'f', 2)
+                .arg(scenePos.y(), 0, 'f', 2));
+    }
+}
+
+void Workspace::updateZoomIndicator(double zoomFactor)
+{
+    if (m_zoomStatusLabel != nullptr)
+    {
+        const int percent = static_cast<int>(std::lround(zoomFactor * 100.0));
+        m_zoomStatusLabel->setText(QString("Zoom: %1%").arg(percent));
+    }
+}
+
 void Workspace::setupUI()
 {
-    // 1. CENTRAL CANVAS
-    m_scene = new QGraphicsScene(this);
-    m_scene->setSceneRect(-5000, -5000, 10000, 10000);
+    // 1. CENTRAL CANVAS (CadCanvasView with Adaptive Grid, Zoom-to-Cursor & Pan)
+    m_canvasView = new CadCanvasView(this);
+    m_canvasView->setDocument(m_document.get());
+    setCentralWidget(m_canvasView);
 
-    m_view = new QGraphicsView(m_scene, this);
-    m_view->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    m_view->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    m_view->setRenderHint(QPainter::Antialiasing);
-    setCentralWidget(m_view);
+    connect(m_canvasView, &CadCanvasView::cursorScenePosChanged,
+            this, &Workspace::updateCursorCoordinates);
+    connect(m_canvasView, &CadCanvasView::zoomChanged,
+            this, &Workspace::updateZoomIndicator);
 
     // 2. LEFT SIDEBAR (Layers & Properties)
     m_leftSidebar = new QDockWidget("Inspector", this);
@@ -128,8 +146,11 @@ void Workspace::setupUI()
     addToolAction("Rotate");
     addToolAction("Scale");
 
-    // Panel visibility toggle so closing the left dock never makes it unrecoverable
+    // View controls
     m_topToolBar->addSeparator();
+    QAction* resetViewAction = m_topToolBar->addAction("Reset View");
+    connect(resetViewAction, &QAction::triggered, m_canvasView, &CadCanvasView::resetView);
+
     QAction* toggleInspectorAction = m_leftSidebar->toggleViewAction();
     toggleInspectorAction->setText("Inspector");
     m_topToolBar->addAction(toggleInspectorAction);

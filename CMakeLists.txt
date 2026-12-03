@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 
-project(MiniCAD2D VERSION 0.1.0 LANGUAGES CXX)
+project(MiniCAD2D VERSION 0.2.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -10,17 +10,45 @@ set(CMAKE_AUTOMOC ON)
 
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets)
 
-set(PROJECT_SOURCES
-    MiniCAD2D/main.cpp
+set(CORE_SOURCES
+    MiniCAD2D/Core/Matrix3x3.h
+    MiniCAD2D/Core/Matrix3x3.cpp
+    MiniCAD2D/Core/Shape.h
+    MiniCAD2D/Core/Shape.cpp
+    MiniCAD2D/Core/Line.h
+    MiniCAD2D/Core/Line.cpp
+    MiniCAD2D/Core/Rectangle.h
+    MiniCAD2D/Core/Rectangle.cpp
+    MiniCAD2D/Core/Circle.h
+    MiniCAD2D/Core/Circle.cpp
+    MiniCAD2D/Core/Polygon.h
+    MiniCAD2D/Core/Polygon.cpp
+    MiniCAD2D/Core/ShapeFactory.h
+    MiniCAD2D/Core/ShapeFactory.cpp
+    MiniCAD2D/Core/Layer.h
+    MiniCAD2D/Core/Layer.cpp
+    MiniCAD2D/Core/Document.h
+    MiniCAD2D/Core/Document.cpp
+)
+
+set(UI_SOURCES
     MiniCAD2D/UI/MainWindow.h
     MiniCAD2D/UI/MainWindow.cpp
     MiniCAD2D/UI/Dashboard.h
     MiniCAD2D/UI/Dashboard.cpp
     MiniCAD2D/UI/Workspace.h
     MiniCAD2D/UI/Workspace.cpp
+    MiniCAD2D/UI/ShapeGraphicsItem.h
+    MiniCAD2D/UI/ShapeGraphicsItem.cpp
+    MiniCAD2D/UI/CadCanvasView.h
+    MiniCAD2D/UI/CadCanvasView.cpp
 )
 
-add_executable(MiniCAD2D WIN32 ${PROJECT_SOURCES})
+add_executable(MiniCAD2D WIN32
+    MiniCAD2D/main.cpp
+    ${CORE_SOURCES}
+    ${UI_SOURCES}
+)
 
 target_include_directories(MiniCAD2D PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/MiniCAD2D
@@ -36,4 +64,26 @@ if(MSVC)
     target_compile_options(MiniCAD2D PRIVATE /W4 /utf-8)
 else()
     target_compile_options(MiniCAD2D PRIVATE -Wall -Wextra)
+endif()
+
+option(MINICAD_BUILD_TESTS "Build Core unit tests" ON)
+if(MINICAD_BUILD_TESTS)
+    enable_testing()
+    add_executable(MiniCAD2D_CoreTests
+        tests/CoreTests.cpp
+        ${CORE_SOURCES}
+    )
+    target_include_directories(MiniCAD2D_CoreTests PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/MiniCAD2D
+    )
+    target_link_libraries(MiniCAD2D_CoreTests PRIVATE
+        Qt6::Core
+        Qt6::Gui
+    )
+    if(MSVC)
+        target_compile_options(MiniCAD2D_CoreTests PRIVATE /W4 /utf-8)
+    else()
+        target_compile_options(MiniCAD2D_CoreTests PRIVATE -Wall -Wextra)
+    endif()
+    add_test(NAME CoreTests COMMAND MiniCAD2D_CoreTests)
 endif()

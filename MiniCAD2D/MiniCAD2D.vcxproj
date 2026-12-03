@@ -97,14 +97,38 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="main.cpp" />
+    <ClCompile Include="Core\Matrix3x3.cpp" />
+    <ClCompile Include="Core\Shape.cpp" />
+    <ClCompile Include="Core\Line.cpp" />
+    <ClCompile Include="Core\Rectangle.cpp" />
+    <ClCompile Include="Core\Circle.cpp" />
+    <ClCompile Include="Core\Polygon.cpp" />
+    <ClCompile Include="Core\ShapeFactory.cpp" />
+    <ClCompile Include="Core\Layer.cpp" />
+    <ClCompile Include="Core\Document.cpp" />
     <ClCompile Include="UI\Dashboard.cpp" />
     <ClCompile Include="UI\MainWindow.cpp" />
     <ClCompile Include="UI\Workspace.cpp" />
+    <ClCompile Include="UI\ShapeGraphicsItem.cpp" />
+    <ClCompile Include="UI\CadCanvasView.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="Core\Matrix3x3.h" />
+    <ClInclude Include="Core\Shape.h" />
+    <ClInclude Include="Core\Line.h" />
+    <ClInclude Include="Core\Rectangle.h" />
+    <ClInclude Include="Core\Circle.h" />
+    <ClInclude Include="Core\Polygon.h" />
+    <ClInclude Include="Core\ShapeFactory.h" />
+    <ClInclude Include="Core\Layer.h" />
+    <ClInclude Include="Core\Document.h" />
+    <ClInclude Include="UI\ShapeGraphicsItem.h" />
   </ItemGroup>
   <ItemGroup>
     <QtMoc Include="UI\Dashboard.h" />
     <QtMoc Include="UI\MainWindow.h" />
     <QtMoc Include="UI\Workspace.h" />
+    <QtMoc Include="UI\CadCanvasView.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Condition="Exists('$(QtMsBuild)\qt.targets')">
